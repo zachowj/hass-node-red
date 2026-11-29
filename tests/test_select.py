@@ -5,10 +5,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.nodered import select
-from custom_components.nodered.const import CONF_VALUE, DOMAIN
+from custom_components.nodered.const import CONF_VALUE, DOMAIN, EVENT_VALUE_CHANGE
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.select import NodeRedSelect
-from homeassistant.const import CONF_ID
+from homeassistant.const import CONF_ID, CONF_TYPE
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -34,7 +34,7 @@ async def test_async_select_option_sends_message(
     assert last["type"] == "event"
     # payload keys are under the 'event' object
     payload = last.get("event")
-    assert payload[select.CONF_TYPE] == select.EVENT_VALUE_CHANGE
+    assert payload[CONF_TYPE] == EVENT_VALUE_CHANGE
     assert payload[CONF_VALUE] == "chosen-option"
 
 

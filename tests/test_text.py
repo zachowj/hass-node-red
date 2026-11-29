@@ -6,11 +6,16 @@ import pytest
 import voluptuous as vol
 
 from custom_components.nodered import text
-from custom_components.nodered.const import CONF_CONFIG, CONF_VALUE, HA_MAX_STATE_LENGTH
+from custom_components.nodered.const import (
+    CONF_CONFIG,
+    CONF_VALUE,
+    EVENT_VALUE_CHANGE,
+    HA_MAX_STATE_LENGTH,
+)
 from custom_components.nodered.text import NodeRedText
 from homeassistant.components.text import TextExtraStoredData, TextMode
 from homeassistant.components.websocket_api.messages import event_message
-from homeassistant.const import CONF_ID
+from homeassistant.const import CONF_ID, CONF_TYPE
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -66,7 +71,7 @@ async def test_async_set_value_sends_event_message(
     message_id = 12345  # Dummy message ID for testing
     expected: dict[str, Any] = event_message(
         message_id,
-        {text.CONF_TYPE: text.EVENT_VALUE_CHANGE, CONF_VALUE: "new-value"},
+        {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: "new-value"},
     )
     assert captured["msg"] == expected
 

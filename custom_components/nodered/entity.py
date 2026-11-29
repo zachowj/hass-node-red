@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Generator
 from contextlib import contextmanager
+import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import voluptuous as vol
@@ -40,6 +42,7 @@ from .const import (
     CONF_VALUE,
     DOMAIN,
     EVENT_ENTITY_SYNC,
+    EVENT_VALUE_CHANGE,
     HA_MAX_STATE_LENGTH,
 )
 from .discovery import (
@@ -54,6 +57,8 @@ if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+_LOGGER = logging.getLogger(__name__)
 
 _UNSET = object()
 
@@ -202,7 +207,6 @@ class NodeRedEntity(Entity):
         self.update_discovery_device_info(msg)
         if CONF_CONFIG in msg:
             self.update_discovery_config(msg)
-
         self.async_write_ha_state()
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
@@ -310,16 +314,6 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         self._connection.send_message(event_message(self._message_id, event))
 
     @callback
-    def send_entity_sync(self, value: Any) -> None:
-        """Tell Node-RED about a value it didn't send, without a value change."""
-        self.send_event(
-            {
-                CONF_TYPE: EVENT_ENTITY_SYNC,
-                CONF_PAYLOAD: [{CONF_TYPE: CONF_STATE, CONF_VALUE: value}],
-            }
-        )
-
-    @callback
     def handle_lost_connection(self) -> None:
         """Mark entity unavailable after losing connection."""
         self._attr_available = False
@@ -336,6 +330,98 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
             self._connection = connection
             connection.subscriptions[msg[CONF_ID]] = self.handle_lost_connection
         super().handle_discovery_update(msg, connection)
+
+
+class NodeRedInputEntity(NodeRedBidirectionalEntity):
+    """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
+
+    # The _attr_ that holds the entity's value
+    value_attr: ClassVar[str] = "_attr_native_value"
+
+    @property
+    def value(self) -> Any:
+        """Return the entity's value."""
+        return getattr(self, self.value_attr, None)
+
+    def value_from_node_red(self, state: Any) -> Any:
+        """Convert a state from Node-RED to a value, or raise vol.Invalid."""
+        return state
+
+    def value_to_node_red(self, value: Any) -> Any:
+        """Convert a value to what Node-RED receives."""
+        return value
+
+    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
+        """Apply the value, attributes and availability from Node-RED."""
+        reject_null_state(msg)
+        value = (
+            self.value_from_node_red(msg[CONF_STATE]) if CONF_STATE in msg else _UNSET
+        )
+        super().update_entity_state_attributes(msg)
+        if value is not _UNSET:
+            setattr(self, self.value_attr, value)
+
+    @abstractmethod
+    async def async_get_restored_value(self) -> Any:
+        """Return the value saved before Home Assistant restarted, if any."""
+
+    @abstractmethod
+    def default_value(self) -> Any:
+        """Return the value to use when there is no other, like the helper's."""
+
+    def accept_value(self, value: Any) -> Any:
+        """Return the value to use, possibly adjusted, or raise vol.Invalid."""
+        return value
+
+    def _accepted_or_none(self, value: Any) -> Any:
+        """Return what accept_value makes of the value, which may be adjusted.
+
+        None stays None. A rejected value is logged and gives None.
+        """
+        if value is None:
+            return None
+        try:
+            return self.accept_value(value)
+        except vol.Invalid as err:
+            _LOGGER.debug("Not using %r for %s: %s", value, self.entity_id, err)
+            return None
+
+    async def async_added_to_hass(self) -> None:
+        """Use the discovery value, else the restored value, else the default.
+
+        Node-RED is told about a restored or default value with entity_sync.
+        """
+        await super().async_added_to_hass()
+        if self.value is not None:
+            return
+        value = self._accepted_or_none(await self.async_get_restored_value())
+        if value is None:
+            value = self._accepted_or_none(self.default_value())
+        if value is None:
+            return
+        setattr(self, self.value_attr, value)
+        self.send_entity_sync()
+
+    @callback
+    def send_value_change(self, value: Any) -> None:
+        """Tell Node-RED the value changed, which fires its Listen nodes."""
+        value = self.value_to_node_red(value)
+        self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value})
+
+    @callback
+    def send_entity_sync(self) -> None:
+        """Tell Node-RED about a value it didn't send, without a value change."""
+        self.send_event(
+            {
+                CONF_TYPE: EVENT_ENTITY_SYNC,
+                CONF_PAYLOAD: [
+                    {
+                        CONF_TYPE: CONF_STATE,
+                        CONF_VALUE: self.value_to_node_red(self.value),
+                    }
+                ],
+            }
+        )
 
 
 def apply_legacy_availability(msg: dict[str, Any]) -> None:

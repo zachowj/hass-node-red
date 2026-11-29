@@ -244,7 +244,9 @@ def websocket_entity(
     """Sensor command."""
     if not contrib_supports_presence_available(hass, connection):
         apply_legacy_availability(msg)
-    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_entity_update)
+    _async_handle_update(
+        hass, connection, msg, lambda entity: entity.handle_entity_update(msg)
+    )
 
 
 @require_admin
@@ -260,7 +262,9 @@ def websocket_config_update(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
-    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_config_update)
+    _async_handle_update(
+        hass, connection, msg, lambda entity: entity.handle_config_update(msg)
+    )
 
 
 @callback
@@ -268,7 +272,7 @@ def _async_handle_update(
     hass: HomeAssistant,
     connection: ActiveConnection,
     msg: dict[str, Any],
-    handler: Callable[[NodeRedEntity, dict[str, Any]], None],
+    handler: Callable[[NodeRedEntity], None],
 ) -> None:
     """Apply an update to its node's entity, if there is one, and reply.
 
@@ -276,7 +280,7 @@ def _async_handle_update(
     """
     entity = async_get_entity(hass, msg[CONF_SERVER_ID], msg[CONF_NODE_ID])
     if entity is not None:
-        handler(entity, msg)
+        handler(entity)
     connection.send_message(result_message(msg[CONF_ID]))
 
 
