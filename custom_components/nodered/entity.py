@@ -333,13 +333,29 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         """Go unavailable when the discovery's connection closes."""
         await super().async_added_to_hass()
         self._connection.subscriptions[self._message_id] = self.handle_lost_connection
+        self.async_on_remove(self._unsubscribe_lost_connection)
+
+    @callback
+    def _unsubscribe_lost_connection(self) -> None:
+        """Stop watching the subscription's connection.
+
+        The subscription is left alone if something else took it over.
+        """
+        subscriptions = self._connection.subscriptions
+        if subscriptions.get(self._message_id) == self.handle_lost_connection:
+            del subscriptions[self._message_id]
 
     @callback
     def handle_discovery_update(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
-        """Move to the re-discovery's connection and subscription."""
+        """Move to the re-discovery's connection and subscription.
+
+        The old connection may close after the re-discovery, as when Home
+        Assistant notices a dropped connection only after Node-RED reconnects.
+        """
         if CONF_REMOVE not in msg and CONF_ID in msg:
+            self._unsubscribe_lost_connection()
             self._attr_available = msg.get(CONF_AVAILABLE, True)
             self._message_id = msg[CONF_ID]
             self._connection = connection

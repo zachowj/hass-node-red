@@ -253,20 +253,45 @@ async def test_async_remove_from_hass_force_removes_unregistered(
     ent.async_remove.assert_awaited_once_with(force_remove=True)
 
 
-def test_handle_discovery_update_bidirectional_sets_connection_subscription(
+async def test_handle_discovery_update_bidirectional_sets_connection_subscription(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
+    """Re-discovery moves the subscription, so the old connection can close."""
+    old_connection = FakeConnection()
     ent = BidirectionalEntity(
         hass,
         {CONF_ID: "msg-0", "server_id": "s", "node_id": "n3", "config": {}},
-        FakeConnection(),
+        old_connection,
     )
     ent.entity_id = f"switch.nodered_{ent._node_id}"
+    await ent.async_added_to_hass()
     msg = {CONF_CONFIG: {}, CONF_ID: "msg-1"}
     ent.handle_discovery_update(msg, fake_connection)
     assert ent._attr_available is True
     assert getattr(ent, "_message_id", None) == "msg-1"
-    assert fake_connection.subscriptions.get("msg-1") == ent.handle_lost_connection
+    assert fake_connection.subscriptions == {"msg-1": ent.handle_lost_connection}
+    assert old_connection.subscriptions == {}
+
+
+@pytest.mark.parametrize("taken_over", [False, True])
+async def test_removed_bidirectional_entity_drops_its_subscription(
+    hass: HomeAssistant, fake_connection: FakeConnection, taken_over: bool
+) -> None:
+    """Removing the entity drops its subscription, unless another took it over."""
+    ent = BidirectionalEntity(
+        hass,
+        {CONF_ID: "msg-0", CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}},
+        fake_connection,
+    )
+    await ent.async_added_to_hass()
+    assert fake_connection.subscriptions == {"msg-0": ent.handle_lost_connection}
+    other = MagicMock()
+    if taken_over:
+        fake_connection.subscriptions["msg-0"] = other
+
+    ent.add_to_platform_abort()
+
+    assert fake_connection.subscriptions == ({"msg-0": other} if taken_over else {})
 
 
 def test_update_discovery_config_sets_attributes(hass: HomeAssistant) -> None:
