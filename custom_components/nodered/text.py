@@ -5,7 +5,6 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.text import RestoreText, TextMode
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ICON, CONF_TYPE
 from homeassistant.core import HomeAssistant
@@ -18,7 +17,7 @@ from .const import (
     HA_MAX_STATE_LENGTH,
     TEXT_ICON,
 )
-from .entity import NodeRedEntity, async_setup_discovery, reject_null_state
+from .entity import NodeRedBidirectionalEntity, async_setup_discovery, reject_null_state
 
 CONF_MAX_LENGTH = "max_length"
 CONF_MIN_LENGTH = "min_length"
@@ -41,14 +40,13 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedText, async_add_entities)
 
 
-class NodeRedText(NodeRedEntity, RestoreText):
+class NodeRedText(NodeRedBidirectionalEntity, RestoreText):
     """Node-RED text class."""
 
     _attr_native_value = None
-    _bidirectional = True
     component = CONF_TEXT
     update_attrs = (
-        *NodeRedEntity.update_attrs,
+        *NodeRedBidirectionalEntity.update_attrs,
         "_attr_native_value",
     )
 
@@ -74,11 +72,7 @@ class NodeRedText(NodeRedEntity, RestoreText):
 
     async def async_set_value(self, value: str) -> None:
         """Set new value."""
-        self._connection.send_message(
-            event_message(
-                self._message_id, {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value}
-            )
-        )
+        self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value})
 
     def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
         """Update the entity state attributes."""

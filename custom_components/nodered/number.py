@@ -11,7 +11,6 @@ from homeassistant.components.number.const import (
     NumberMode,
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_ICON,
@@ -25,7 +24,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CONFIG, CONF_NUMBER, CONF_VALUE, EVENT_VALUE_CHANGE, NUMBER_ICON
-from .entity import NodeRedEntity, async_setup_discovery, reject_null_state
+from .entity import NodeRedBidirectionalEntity, async_setup_discovery, reject_null_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,7 +44,7 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedNumber, async_add_entities)
 
 
-class NodeRedNumber(NodeRedEntity, RestoreNumber):
+class NodeRedNumber(NodeRedBidirectionalEntity, RestoreNumber):
     """Node-RED number class."""
 
     _attr_native_min_value = DEFAULT_MIN_VALUE
@@ -53,10 +52,9 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
     _attr_native_step = DEFAULT_STEP
     _attr_native_value = None
     _attr_mode = NumberMode.AUTO
-    _bidirectional = True
     component = CONF_NUMBER
     update_attrs = (
-        *NodeRedEntity.update_attrs,
+        *NodeRedBidirectionalEntity.update_attrs,
         "_attr_native_value",
     )
 
@@ -87,11 +85,7 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
 
     @callback
     def _send_value_change(self, value: float) -> None:
-        self._connection.send_message(
-            event_message(
-                self._message_id, {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value}
-            )
-        )
+        self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value})
 
     def _clamp_value(self) -> bool:
         """Move the value inside the limits, and return whether it changed."""

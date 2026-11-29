@@ -15,6 +15,7 @@ from custom_components.nodered.const import (
     EVENT_VALUE_CHANGE,
     TIME_ICON,
 )
+from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.time import NodeRedTime, _convert_string_to_time
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE, CONF_TYPE
@@ -113,5 +114,5 @@ async def test_async_set_value_sends_event_message(
 
 def test_class_attributes() -> None:
     """Class-level attributes should be set correctly."""
-    assert NodeRedTime._bidirectional is True
+    assert issubclass(NodeRedTime, NodeRedBidirectionalEntity)
     assert NodeRedTime.component == CONF_TIME

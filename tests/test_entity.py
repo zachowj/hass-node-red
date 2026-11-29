@@ -32,6 +32,7 @@ from custom_components.nodered.discovery import (
     async_register_entity,
 )
 from custom_components.nodered.entity import (
+    NodeRedBidirectionalEntity,
     NodeRedEntity,
     apply_legacy_availability,
     async_setup_discovery,
@@ -145,9 +146,15 @@ def test_update_entity_state_attributes_updates_only_present_keys(
     assert ent._attr_extra_state_attributes == {"only": "attrs"}
 
 
-def test_handle_lost_connection_marks_unavailable(hass: HomeAssistant) -> None:
+def test_handle_lost_connection_marks_unavailable(
+    hass: HomeAssistant, fake_connection: FakeConnection
+) -> None:
     """Lost connection still forces unavailable."""
-    ent = DummyEntity(hass, {CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}})
+    ent = BidirectionalEntity(
+        hass,
+        {CONF_ID: 1, CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}},
+        fake_connection,
+    )
     ent._attr_available = True
     written: list[bool] = []
     ent.async_write_ha_state = lambda: written.append(True)  # type: ignore[method-assign]
@@ -249,9 +256,12 @@ async def test_async_remove_from_hass_force_removes_unregistered(
 def test_handle_discovery_update_bidirectional_sets_connection_subscription(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
-    ent = DummyEntity(hass, {"server_id": "s", "node_id": "n3", "config": {}})
-    ent.entity_id = f"sensor.nodered_{ent._node_id}"
-    ent._bidirectional = True
+    ent = BidirectionalEntity(
+        hass,
+        {CONF_ID: "msg-0", "server_id": "s", "node_id": "n3", "config": {}},
+        FakeConnection(),
+    )
+    ent.entity_id = f"switch.nodered_{ent._node_id}"
     msg = {CONF_CONFIG: {}, CONF_ID: "msg-1"}
     ent.handle_discovery_update(msg, fake_connection)
     assert ent._attr_available is True
@@ -332,10 +342,9 @@ def test_missing_ids_raises_type_error(
         GoodEntity(hass, {CONF_SERVER_ID: "s1"})  # pyright: ignore[reportArgumentType] # missing node id
 
 
-class BidirectionalEntity(NodeRedEntity):
+class BidirectionalEntity(NodeRedBidirectionalEntity):
     """Bidirectional entity that relies on the base class constructor."""
 
-    _bidirectional = True
     component = "switch"
 
 

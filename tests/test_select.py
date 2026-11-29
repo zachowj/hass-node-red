@@ -6,6 +6,7 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.nodered import select
 from custom_components.nodered.const import CONF_VALUE, DOMAIN
+from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.select import NodeRedSelect
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant
@@ -110,7 +111,7 @@ def test_update_discovery_config_without_options_or_icon(
 def test_class_attributes() -> None:
     """Test that the class has correct constant attributes."""
     # These are defined directly on the class
-    assert NodeRedSelect._bidirectional is True
+    assert issubclass(NodeRedSelect, NodeRedBidirectionalEntity)
     assert NodeRedSelect.component == select.CONF_SELECT
 
 

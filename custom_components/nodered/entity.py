@@ -66,7 +66,6 @@ class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
-    _bidirectional = False
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
@@ -83,12 +82,6 @@ class NodeRedEntity(Entity):
         if not type(self).component:
             msg = f"{type(self).__name__} must set class attribute `component`"
             raise TypeError(msg)
-        if self._bidirectional:
-            if connection is None:
-                msg = f"{type(self).__name__} requires a connection"
-                raise TypeError(msg)
-            self._message_id = config[CONF_ID]
-            self._connection = connection
         self.hass = hass
         self._server_id = config.get(CONF_SERVER_ID)
         self._node_id = config.get(CONF_NODE_ID)
@@ -171,25 +164,6 @@ class NodeRedEntity(Entity):
             msg = f"State is longer than {HA_MAX_STATE_LENGTH} characters"
             raise vol.Invalid(msg, path=[CONF_STATE])
 
-    @callback
-    def send_entity_sync(self, value: Any) -> None:
-        """Tell Node-RED about a value it didn't send, without a value change."""
-        self._connection.send_message(
-            event_message(
-                self._message_id,
-                {
-                    CONF_TYPE: EVENT_ENTITY_SYNC,
-                    CONF_PAYLOAD: [{CONF_TYPE: CONF_STATE, CONF_VALUE: value}],
-                },
-            )
-        )
-
-    @callback
-    def handle_lost_connection(self) -> None:
-        """Mark entity unavailable after losing connection."""
-        self._attr_available = False
-        self.async_write_ha_state()
-
     async def _async_remove_from_hass(self) -> None:
         """Remove entity state and registry entry.
 
@@ -228,13 +202,6 @@ class NodeRedEntity(Entity):
         self.update_discovery_device_info(msg)
         if CONF_CONFIG in msg:
             self.update_discovery_config(msg)
-
-        # Bidirectional subscription handling
-        if self._bidirectional and "id" in msg:
-            self._attr_available = msg.get(CONF_AVAILABLE, True)
-            self._message_id = msg["id"]
-            self._connection = connection
-            self._connection.subscriptions[msg["id"]] = self.handle_lost_connection
 
         self.async_write_ha_state()
 
@@ -318,6 +285,57 @@ class NodeRedEntity(Entity):
     async def async_added_to_hass(self) -> None:
         """Start receiving Node-RED messages when added to Home Assistant."""
         self.async_on_remove(async_register_entity(self.hass, self))
+
+
+class NodeRedBidirectionalEntity(NodeRedEntity):
+    """An entity that also sends events to Node-RED over its connection."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config: dict[str, Any],
+        connection: ActiveConnection | None = None,
+    ) -> None:
+        """Initialize the entity with the connection that discovered it."""
+        if connection is None:
+            msg = f"{type(self).__name__} requires a connection"
+            raise TypeError(msg)
+        self._message_id = config[CONF_ID]
+        self._connection = connection
+        super().__init__(hass, config, connection)
+
+    @callback
+    def send_event(self, event: dict[str, Any]) -> None:
+        """Send an event to Node-RED on the discovery's subscription."""
+        self._connection.send_message(event_message(self._message_id, event))
+
+    @callback
+    def send_entity_sync(self, value: Any) -> None:
+        """Tell Node-RED about a value it didn't send, without a value change."""
+        self.send_event(
+            {
+                CONF_TYPE: EVENT_ENTITY_SYNC,
+                CONF_PAYLOAD: [{CONF_TYPE: CONF_STATE, CONF_VALUE: value}],
+            }
+        )
+
+    @callback
+    def handle_lost_connection(self) -> None:
+        """Mark entity unavailable after losing connection."""
+        self._attr_available = False
+        self.async_write_ha_state()
+
+    @callback
+    def handle_discovery_update(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Move to the re-discovery's connection and subscription."""
+        if CONF_REMOVE not in msg and CONF_ID in msg:
+            self._attr_available = msg.get(CONF_AVAILABLE, True)
+            self._message_id = msg[CONF_ID]
+            self._connection = connection
+            connection.subscriptions[msg[CONF_ID]] = self.handle_lost_connection
+        super().handle_discovery_update(msg, connection)
 
 
 def apply_legacy_availability(msg: dict[str, Any]) -> None:

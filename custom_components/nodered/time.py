@@ -7,7 +7,6 @@ from dateutil import parser
 import voluptuous as vol
 
 from homeassistant.components.time import TimeEntity
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ICON, CONF_STATE, CONF_TYPE
 from homeassistant.core import HomeAssistant
@@ -16,7 +15,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_CONFIG, CONF_TIME, CONF_VALUE, EVENT_VALUE_CHANGE, TIME_ICON
-from .entity import NodeRedEntity, async_setup_discovery, reject_null_state
+from .entity import NodeRedBidirectionalEntity, async_setup_discovery, reject_null_state
 
 
 async def async_setup_entry(
@@ -37,14 +36,13 @@ def _convert_string_to_time(value: str) -> time:
         raise vol.Invalid(f"'{value}' is not a valid time", path=[CONF_STATE]) from err
 
 
-class NodeRedTime(NodeRedEntity, TimeEntity, RestoreEntity):
+class NodeRedTime(NodeRedBidirectionalEntity, TimeEntity, RestoreEntity):
     """Node-RED time class."""
 
     _attr_native_value = None
-    _bidirectional = True
     component = CONF_TIME
     update_attrs = (
-        *NodeRedEntity.update_attrs,
+        *NodeRedBidirectionalEntity.update_attrs,
         "_attr_native_value",
     )
 
@@ -62,12 +60,7 @@ class NodeRedTime(NodeRedEntity, TimeEntity, RestoreEntity):
     async def async_set_value(self, value: time) -> None:
         """Set new value."""
         # Convert the datetime.time to an ISO-formatted string before sending.
-        self._connection.send_message(
-            event_message(
-                self._message_id,
-                {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value.isoformat()},
-            )
-        )
+        self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value.isoformat()})
 
     def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
         """Update the entity state attributes."""
