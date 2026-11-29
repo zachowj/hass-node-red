@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar
+from time import monotonic
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import voluptuous as vol
 
@@ -41,6 +43,7 @@ from .const import (
     CONF_SERVER_ID,
     CONF_VALUE,
     DOMAIN,
+    ECHO_TIMEOUT,
     EVENT_ENTITY_SYNC,
     EVENT_VALUE_CHANGE,
     HA_MAX_STATE_LENGTH,
@@ -52,6 +55,7 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
+from .utils import contrib_echoes_value_change
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -342,6 +346,9 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
 
     # The _attr_ that holds the entity's value
     value_attr: ClassVar[str] = "_attr_native_value"
+    # (time sent, value) for each value_change an older contrib will echo.
+    # None until the first value_change is sent, False if contrib doesn't echo.
+    _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
 
     @property
     def value(self) -> Any:
@@ -408,10 +415,73 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         self.send_entity_sync()
 
     @callback
+    def apply_value_from_ha(self, value: Any) -> None:
+        """Apply a value set in Home Assistant, then tell Node-RED.
+
+        Home Assistant has already validated the value. An older contrib echoes
+        it back, which _skip_stale_echo drops.
+        """
+        setattr(self, self.value_attr, value)
+        self.async_write_ha_state()
+        self.send_value_change(value)
+
+    @callback
     def send_value_change(self, value: Any) -> None:
         """Tell Node-RED the value changed, which fires its Listen nodes."""
         value = self.value_to_node_red(value)
+        if self._pending_echoes is None:
+            # First value_change on this subscription
+            self._pending_echoes = (
+                deque()
+                if contrib_echoes_value_change(self.hass, self._connection)
+                else False
+            )
+        if self._pending_echoes is not False:
+            self._pending_echoes.append((monotonic(), value))
         self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value})
+
+    @callback
+    def handle_entity_update(self, msg: dict[str, Any]) -> None:
+        """Skip echoes of older values, then apply the update."""
+        self._skip_stale_echo(msg)
+        super().handle_entity_update(msg)
+
+    def _skip_stale_echo(self, msg: dict[str, Any]) -> None:
+        """Drop the state of an echo when newer values are still on their way.
+
+        An older contrib sends each value_change straight back, in order. The
+        echoes of older values are skipped, so the value doesn't step back
+        through them, and so is the last one unless a real update from Node-RED
+        changed the value meanwhile. Skipping also keeps a number at 2.0 from
+        becoming 2. A state that isn't the next echo is a real update.
+        """
+        pending = self._pending_echoes
+        if not pending or CONF_STATE not in msg:
+            return
+        expired = monotonic() - ECHO_TIMEOUT
+        while pending and pending[0][0] < expired:
+            pending.popleft()
+        if pending and pending[0][1] == msg[CONF_STATE]:
+            pending.popleft()
+            # The last echo is applied only if a real update moved the value
+            if pending or self.value_to_node_red(self.value) == msg[CONF_STATE]:
+                del msg[CONF_STATE]
+
+    @callback
+    def handle_lost_connection(self) -> None:
+        """Forget values sent on the lost connection."""
+        if self._pending_echoes:
+            self._pending_echoes.clear()
+        super().handle_lost_connection()
+
+    @callback
+    def handle_discovery_update(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Forget values sent on the old subscription."""
+        if CONF_ID in msg:
+            self._pending_echoes = None
+        super().handle_discovery_update(msg, connection)
 
     @callback
     def send_entity_sync(self) -> None:

@@ -58,7 +58,7 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity, RestoreEntity):
 
     async def async_set_value(self, value: time) -> None:
         """Set new value."""
-        self.send_value_change(value)
+        self.apply_value_from_ha(value)
 
     def value_to_node_red(self, value: time) -> str:
         """Send the time as an ISO string."""

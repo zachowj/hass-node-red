@@ -1,11 +1,14 @@
 """Websocket tests shared by the number, text, select and time entities."""
 
 from collections.abc import Callable
+from time import monotonic
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    async_capture_events,
     mock_restore_cache_with_extra_data,
 )
 from pytest_homeassistant_custom_component.typing import (
@@ -13,9 +16,11 @@ from pytest_homeassistant_custom_component.typing import (
     WebSocketGenerator,
 )
 
-from custom_components.nodered.const import DOMAIN
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from custom_components.nodered.const import DOMAIN, ECHO_TIMEOUT
+from custom_components.nodered.number import NodeRedNumber
+from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from tests.helpers import FakeConnection
 
 VALUE_ENTITIES = [
     pytest.param("number", {}, 5, "5", id="number"),
@@ -592,3 +597,202 @@ async def test_restored_number_outside_the_limits_is_clamped(
     assert state is not None
     assert state.state == "10"
     assert events == _sync(10)
+
+
+@pytest.mark.parametrize(
+    ("component", "config", "service", "data", "expected", "value"),
+    [
+        pytest.param(
+            "number", {}, "number.set_value", {"value": 7}, "7.0", 7.0, id="number"
+        ),
+        pytest.param(
+            "text", {}, "text.set_value", {"value": "bye"}, "bye", "bye", id="text"
+        ),
+        pytest.param(
+            "select",
+            {"options": ["a", "b"]},
+            "select.select_option",
+            {"option": "a"},
+            "a",
+            "a",
+            id="select",
+        ),
+        pytest.param(
+            "time",
+            {},
+            "time.set_value",
+            {"time": "05:06:07"},
+            "05:06:07",
+            "05:06:07",
+            id="time",
+        ),
+    ],
+)
+async def test_set_from_ha_applies_value(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    component: str,
+    config: dict[str, Any],
+    service: str,
+    data: dict[str, Any],
+    expected: str,
+    value: Any,
+) -> None:
+    """A value set in HA shows straight away and is sent as value_change."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    initial = {"number": 5, "text": "hello", "select": "b", "time": "12:34:00"}
+    await _discover(
+        client,
+        {
+            "component": component,
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"name": "Value Entity", **config},
+            "state": initial[component],
+        },
+    )
+    entity_id = f"{component}.value_entity"
+    domain, action = service.split(".")
+
+    await hass.services.async_call(
+        domain, action, {"entity_id": entity_id, **data}, blocking=True
+    )
+
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == expected
+    resp = await client.receive_json()
+    assert resp == {
+        "id": 1,
+        "type": "event",
+        "event": {"type": "value_change", "value": value},
+    }
+
+
+async def _set_number_twice_from_ha(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    contrib_version: str | None,
+) -> MockHAClientWebSocket:
+    """Discover a number at 5, then set it to 1 and 2 from HA."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    if contrib_version is not None:
+        await _send(
+            client,
+            {"id": 1, "type": "nodered/version", "contrib_version": contrib_version},
+        )
+    assert await _send(client, {"id": 3} | NUMBER_DISCOVERY) == []
+    for value in (1, 2):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": "number.value_entity", "value": value},
+            blocking=True,
+        )
+    return client
+
+
+async def _echo(client: MockHAClientWebSocket, msg_id: int, value: Any) -> None:
+    """Send contrib's echo of a value_change."""
+    await _send(
+        client,
+        {
+            "id": msg_id,
+            "type": "nodered/entity",
+            "server_id": "s1",
+            "node_id": "n1",
+            "state": value,
+        },
+    )
+
+
+@pytest.mark.parametrize("contrib_version", [None, "0.83.0", "not-a-version"])
+async def test_older_contrib_echo_of_an_older_value_is_skipped(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    contrib_version: str | None,
+) -> None:
+    """An echo doesn't step the value back while a newer one is on its way."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, contrib_version)
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+
+    await _echo(client, 10, 1)
+    assert hass.states.get("number.value_entity").state == "2.0"
+    await _echo(client, 20, 2)
+    assert hass.states.get("number.value_entity").state == "2.0"
+    assert changes == []
+
+
+@pytest.mark.parametrize("contrib_version", ["0.84.0", "dev"])
+async def test_newer_contrib_update_is_never_skipped(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    contrib_version: str,
+) -> None:
+    """Contrib that doesn't echo has every state applied."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, contrib_version)
+
+    await _echo(client, 10, 1)
+    assert hass.states.get("number.value_entity").state == "1"
+
+
+async def test_update_from_node_red_between_echoes_is_applied(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A real update is applied, and the last echo then matches contrib again."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
+
+    await _echo(client, 10, 7)
+    assert hass.states.get("number.value_entity").state == "7"
+    await _echo(client, 20, 1)
+    assert hass.states.get("number.value_entity").state == "7"
+    await _echo(client, 30, 2)
+    assert hass.states.get("number.value_entity").state == "2"
+
+
+async def test_echo_is_forgotten_after_the_timeout(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A value whose echo never came doesn't hold back later updates."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
+
+    with patch(
+        "custom_components.nodered.entity.monotonic",
+        return_value=monotonic() + ECHO_TIMEOUT + 1,
+    ):
+        await _echo(client, 10, 1)
+    assert hass.states.get("number.value_entity").state == "1"
+
+
+async def test_rediscovery_forgets_pending_echoes(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Values sent on the old subscription aren't waited for."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
+    await _send(client, {"id": 10} | NUMBER_DISCOVERY)
+
+    await _echo(client, 20, 1)
+    assert hass.states.get("number.value_entity").state == "1"
+
+
+def test_lost_connection_forgets_pending_echoes(
+    hass: HomeAssistant, fake_connection: FakeConnection
+) -> None:
+    """Values sent on a lost connection aren't waited for."""
+    number = NodeRedNumber(
+        hass,
+        {"id": 1, "server_id": "s1", "node_id": "n1", "config": {}},
+        fake_connection,
+    )
+    number.async_write_ha_state = lambda: None  # type: ignore[method-assign]
+    number.send_value_change(1)
+
+    number.handle_lost_connection()
+
+    assert not number._pending_echoes

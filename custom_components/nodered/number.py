@@ -78,7 +78,7 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
-        self.send_value_change(value)
+        self.apply_value_from_ha(value)
 
     def accept_value(self, value: float) -> float:
         """Return the value moved inside the limits."""

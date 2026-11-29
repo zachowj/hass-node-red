@@ -55,7 +55,7 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Set new option."""
-        self.send_value_change(option)
+        self.apply_value_from_ha(option)
 
     def value_from_node_red(self, state: Any) -> str:
         """Use the state if it's one of the options."""

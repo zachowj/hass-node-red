@@ -11,14 +11,11 @@ from custom_components.nodered.const import (
     CONF_NODE_ID,
     CONF_SERVER_ID,
     CONF_TIME,
-    CONF_VALUE,
-    EVENT_VALUE_CHANGE,
     TIME_ICON,
 )
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.time import NodeRedTime, _convert_string_to_time
-from homeassistant.components.websocket_api.messages import event_message
-from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE, CONF_TYPE
+from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -85,31 +82,6 @@ def test_node_red_time_update_state_and_discovery(
     # Discovery config with icon overrides
     nrt.update_discovery_config({CONF_CONFIG: {CONF_ICON: "mdi:clock"}})
     assert nrt._attr_icon == "mdi:clock"
-
-
-@pytest.mark.asyncio
-async def test_async_set_value_sends_event_message(
-    hass: HomeAssistant, fake_connection: FakeConnection
-) -> None:
-    """async_set_value should send an event_message with ISO time payload."""
-    # Use an integer iden because Home Assistant's event_message expects an int iden
-    config: dict[str, Any] = {
-        CONF_ID: 2,
-        CONF_SERVER_ID: "s1",
-        CONF_NODE_ID: "n1",
-        CONF_CONFIG: {},
-    }
-    nrt = NodeRedTime(hass, config, fake_connection)
-
-    await nrt.async_set_value(dt_time(5, 6, 7))
-
-    expected = event_message(
-        2,
-        {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: dt_time(5, 6, 7).isoformat()},
-    )
-    # event_message returns a dict-like structure; compare last sent message via `sent`
-    assert fake_connection.sent is not None, "No message sent"
-    assert fake_connection.sent == expected
 
 
 def test_class_attributes() -> None:

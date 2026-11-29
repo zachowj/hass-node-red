@@ -64,7 +64,7 @@ class NodeRedText(NodeRedInputEntity, RestoreText):
 
     async def async_set_value(self, value: str) -> None:
         """Set new value."""
-        self.send_value_change(value)
+        self.apply_value_from_ha(value)
 
     def value_from_node_red(self, state: Any) -> str:
         """Use the state as a string, since HA measures the value's length."""
