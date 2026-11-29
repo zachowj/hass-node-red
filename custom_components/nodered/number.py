@@ -12,12 +12,7 @@ from homeassistant.components.number.const import (
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    CONF_ICON,
-    CONF_UNIT_OF_MEASUREMENT,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-)
+from homeassistant.const import CONF_ICON, CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -103,12 +98,12 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         return True
 
     async def async_get_restored_value(self) -> float | None:
-        """Return the number saved before Home Assistant restarted, if any."""
-        if (
-            (last_state := await self.async_get_last_state())
-            and (last_number_data := await self.async_get_last_number_data())
-            and last_state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-        ):
+        """Return the number saved before Home Assistant restarted, if any.
+
+        The saved number is kept while the entity is unavailable, so it's used
+        whatever the last state was.
+        """
+        if last_number_data := await self.async_get_last_number_data():
             return last_number_data.native_value
         return None
 

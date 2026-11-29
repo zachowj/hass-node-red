@@ -37,6 +37,9 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
 
     async def async_get_restored_value(self) -> str | None:
         """Return the option saved before Home Assistant restarted, if any."""
+        if (value := await self.async_get_saved_value()) is not None:
+            return value
+        # Saved before the value was saved with its version
         if last_state := await self.async_get_last_state():
             return last_state.state
         return None

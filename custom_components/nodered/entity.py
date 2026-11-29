@@ -472,12 +472,33 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         version = extra_data.as_dict().get(CONF_VERSION)
         return version if isinstance(version, int) else 0
 
+    async def async_get_saved_value(self) -> Any:
+        """Return the value saved with the version, if any.
+
+        Only saved for platforms without restore data of their own, whose
+        restored state is lost while the entity is unavailable.
+        """
+        if (extra_data := await self.async_get_last_extra_data()) is None or (
+            value := extra_data.as_dict().get(CONF_VALUE)
+        ) is None:
+            return None
+        try:
+            return self.value_from_node_red(value)
+        except vol.Invalid as err:
+            _LOGGER.debug("Not using saved %r for %s: %s", value, self.entity_id, err)
+            return None
+
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:
-        """Keep the value version with the platform's restore data."""
-        return VersionedExtraStoredData(
-            super().extra_restore_state_data, self._value_version
-        )
+        """Keep the value version with the platform's restore data.
+
+        The value is kept too when the platform has no restore data of its own.
+        """
+        data = super().extra_restore_state_data
+        value = None
+        if data is None and self.value is not None:
+            value = self.value_to_node_red(self.value)
+        return VersionedExtraStoredData(data, self._value_version, value)
 
     @callback
     def apply_value_from_ha(self, value: Any) -> None:
@@ -616,17 +637,21 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
 
 
 class VersionedExtraStoredData(ExtraStoredData):
-    """A platform's restore data with the value version added."""
+    """A platform's restore data with the value version, and the value without it."""
 
-    def __init__(self, data: ExtraStoredData | None, version: int) -> None:
+    def __init__(
+        self, data: ExtraStoredData | None, version: int, value: Any = None
+    ) -> None:
         """Wrap the platform's restore data, if it has any."""
         self.data = data
         self.version = version
+        self.value = value
 
     def as_dict(self) -> dict[str, Any]:
-        """Return the platform's data with the version."""
-        stored = self.data.as_dict() if self.data is not None else {}
-        return {**stored, CONF_VERSION: self.version}
+        """Return the platform's data with the version, or the value and version."""
+        if self.data is not None:
+            return {**self.data.as_dict(), CONF_VERSION: self.version}
+        return {CONF_VALUE: self.value, CONF_VERSION: self.version}
 
 
 def apply_legacy_availability(msg: dict[str, Any]) -> None:

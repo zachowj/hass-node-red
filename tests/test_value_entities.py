@@ -989,7 +989,76 @@ async def test_version_is_saved_with_the_restore_data(
     entity = async_get_entity(hass, "s1", "n1")
     assert entity is not None
 
-    assert entity.extra_restore_state_data.as_dict() == saved | {"version": 1}
+    # Select and time have no restore data of their own, so the value is kept
+    assert entity.extra_restore_state_data.as_dict() == (saved or {"value": value}) | {
+        "version": 1
+    }
+
+
+@pytest.mark.parametrize(
+    ("component", "config", "restored", "extra_data", "synced"), RESTORED_ENTITIES
+)
+@pytest.mark.parametrize(
+    ("discovery", "synced_back"),
+    [
+        pytest.param({}, True, id="restored"),
+        pytest.param({"version": 4}, False, id="equal"),
+    ],
+)
+async def test_value_saved_while_unavailable_keeps_its_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    component: str,
+    config: dict[str, Any],
+    restored: str,
+    extra_data: dict[str, Any],
+    synced: Any,
+    discovery: dict[str, Any],
+    synced_back: bool,
+) -> None:
+    """The value saved with the version is used, though the state was unavailable."""
+    if discovery:
+        discovery = {"state": synced} | discovery
+    state, sent = await _discover_with_restored_state(
+        hass,
+        hass_ws_client,
+        component=component,
+        config=config,
+        restored=STATE_UNAVAILABLE,
+        extra_data=(extra_data or {"value": synced}) | {"version": 4},
+        discovery=discovery,
+    )
+    assert sent == (_sync(synced, 4) if synced_back else [])
+    assert state is not None
+    assert state.state == restored
+
+
+async def test_value_sent_while_unavailable_is_kept_over_a_reconnect(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A value sent while unavailable shows once the entity is available again."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _discover(client, NUMBER_DISCOVERY)
+    assert await _update(client, {"id": 3, "available": False}) is None
+    assert await _update(client, {"id": 4, "state": 9, "available": False}) == {
+        "version": 2
+    }
+    assert hass.states.get("number.value_entity").state == STATE_UNAVAILABLE
+
+    await client.close()
+    await hass.async_block_till_done()
+    assert hass.states.get("number.value_entity").state == STATE_UNAVAILABLE
+    entity = async_get_entity(hass, "s1", "n1")
+    assert entity is not None
+    assert entity.extra_restore_state_data.as_dict()["native_value"] == 9
+
+    client = await hass_ws_client(hass)
+    assert await _discover(client, NUMBER_DISCOVERY | {"state": 9, "version": 2}) == []
+    assert hass.states.get("number.value_entity").state == "9"
+    assert await _update(client, {"id": 3, "state": 10}) == {"version": 3}
 
 
 async def test_no_value_keeps_the_saved_version(

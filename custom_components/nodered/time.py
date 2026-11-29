@@ -48,6 +48,9 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity, RestoreEntity):
 
     async def async_get_restored_value(self) -> time | None:
         """Return the time saved before Home Assistant restarted, if any."""
+        if (value := await self.async_get_saved_value()) is not None:
+            return value
+        # Saved before the value was saved with its version
         if last_state := await self.async_get_last_state():
             return dt_util.parse_time(last_state.state)
         return None
