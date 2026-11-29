@@ -28,6 +28,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_registry import async_get
+from homeassistant.helpers.restore_state import ExtraStoredData
 
 from .const import (
     CONF_ATTRIBUTES,
@@ -42,6 +43,7 @@ from .const import (
     CONF_REMOVE,
     CONF_SERVER_ID,
     CONF_VALUE,
+    CONF_VERSION,
     DOMAIN,
     ECHO_TIMEOUT,
     EVENT_ENTITY_SYNC,
@@ -126,12 +128,16 @@ class NodeRedEntity(Entity):
         self.async_write_ha_state()
 
     @callback
-    def handle_entity_update(self, msg: dict[str, Any]) -> None:
-        """Update entity state attributes and write state."""
+    def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Update entity state attributes and write state.
+
+        Returns the result to reply with, if any.
+        """
         with self._undo_on_error():
             self.update_entity_state_attributes(msg)
             self.validate_state()
         self.async_write_ha_state()
+        return None
 
     @contextmanager
     def _undo_on_error(self) -> Generator[None]:
@@ -349,6 +355,22 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
     # (time sent, value) for each value_change an older contrib will echo.
     # None until the first value_change is sent, False if contrib doesn't echo.
     _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
+    # Goes up each time the companion applies a value, and is kept with the
+    # restored state, so Node-RED can tell which value is newer
+    _value_version = 0
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config: dict[str, Any],
+        connection: ActiveConnection | None = None,
+    ) -> None:
+        """Initialize the entity, keeping Node-RED's version for its value."""
+        # Node-RED's version for the value it sent at discovery, if it sent both
+        self._discovered_version: int | None = (
+            config.get(CONF_VERSION) if CONF_STATE in config else None
+        )
+        super().__init__(hass, config, connection)
 
     @property
     def value(self) -> Any:
@@ -399,20 +421,63 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             return None
 
     async def async_added_to_hass(self) -> None:
-        """Use the discovery value, else the restored value, else the default.
-
-        Node-RED is told about a restored or default value with entity_sync.
-        """
+        """Pick the value and its version, and tell Node-RED what it's missing."""
         await super().async_added_to_hass()
+        saved = await self._async_get_restored_version()
+        restored = await self.async_get_restored_value()
+        from_node_red = self._pick_value(restored, saved)
+        if self.value is None:
+            self._value_version = saved
+            return
+        self._value_version = self._pick_version(restored, saved)
+        contrib_version = self._discovered_version
+        if not from_node_red or (
+            contrib_version is not None and contrib_version != self._value_version
+        ):
+            self.send_entity_sync()
+
+    def _pick_value(self, restored: Any, saved: int) -> bool:
+        """Set the newest usable value, and return whether it's Node-RED's.
+
+        Node-RED's value from discovery is used unless its version shows it
+        missed the restored value. With neither, the default is used.
+        """
+        contrib_version = self._discovered_version
+        if self.value is not None and (
+            contrib_version is None or contrib_version >= saved
+        ):
+            return True
+        if (value := self._accepted_or_none(restored)) is not None:
+            setattr(self, self.value_attr, value)
+            return False
         if self.value is not None:
-            return
-        value = self._accepted_or_none(await self.async_get_restored_value())
-        if value is None:
-            value = self._accepted_or_none(self.default_value())
-        if value is None:
-            return
-        setattr(self, self.value_attr, value)
-        self.send_entity_sync()
+            # Node-RED's value, as the newer restored one can't be used
+            return True
+        setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
+        return False
+
+    def _pick_version(self, restored: Any, saved: int) -> int:
+        """Return the version for the value picked."""
+        contrib_version = self._discovered_version
+        if contrib_version is not None and contrib_version > saved:
+            # The restored state is older than Node-RED's value
+            return contrib_version
+        # Only the restored value as it was keeps the saved version
+        return saved + 1 if self.value != restored else saved
+
+    async def _async_get_restored_version(self) -> int:
+        """Return the value version saved before Home Assistant restarted."""
+        if (extra_data := await self.async_get_last_extra_data()) is None:
+            return 0
+        version = extra_data.as_dict().get(CONF_VERSION)
+        return version if isinstance(version, int) else 0
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Keep the value version with the platform's restore data."""
+        return VersionedExtraStoredData(
+            super().extra_restore_state_data, self._value_version
+        )
 
     @callback
     def apply_value_from_ha(self, value: Any) -> None:
@@ -428,6 +493,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
     @callback
     def send_value_change(self, value: Any) -> None:
         """Tell Node-RED the value changed, which fires its Listen nodes."""
+        self._value_version += 1
         value = self.value_to_node_red(value)
         if self._pending_echoes is None:
             # First value_change on this subscription
@@ -438,13 +504,26 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             )
         if self._pending_echoes is not False:
             self._pending_echoes.append((monotonic(), value))
-        self.send_event({CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value})
+        self.send_event(
+            {
+                CONF_TYPE: EVENT_VALUE_CHANGE,
+                CONF_VERSION: self._value_version,
+                CONF_VALUE: value,
+            }
+        )
 
     @callback
-    def handle_entity_update(self, msg: dict[str, Any]) -> None:
-        """Skip echoes of older values, then apply the update."""
+    def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Skip echoes of older values, then apply the update.
+
+        When it sets the value, the reply carries the new value version.
+        """
         self._skip_stale_echo(msg)
         super().handle_entity_update(msg)
+        if CONF_STATE not in msg:
+            return None
+        self._value_version += 1
+        return {CONF_VERSION: self._value_version}
 
     def _skip_stale_echo(self, msg: dict[str, Any]) -> None:
         """Drop the state of an echo when newer values are still on their way.
@@ -478,10 +557,46 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
     def handle_discovery_update(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
-        """Forget values sent on the old subscription."""
+        """Forget values sent on the old subscription, then compare values.
+
+        Without Node-RED's version, the state is ignored and the value kept.
+        """
         if CONF_ID in msg:
             self._pending_echoes = None
         super().handle_discovery_update(msg, connection)
+        if CONF_REMOVE not in msg and CONF_STATE in msg and CONF_VERSION in msg:
+            self._sync_rediscovered_value(msg[CONF_STATE], msg[CONF_VERSION])
+
+    @callback
+    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> None:
+        """Apply Node-RED's value unless it's older, and send what it's missing.
+
+        A value from Node-RED that the entity rejects is replaced by the
+        entity's own value.
+        """
+        if contrib_version >= self._value_version:
+            previous = self.value
+            try:
+                with self._undo_on_error():
+                    self.update_entity_state_attributes({CONF_STATE: state})
+                    self.validate_state()
+            except vol.Invalid as err:
+                _LOGGER.debug(
+                    "Keeping %s instead of %r from Node-RED: %s",
+                    self.entity_id,
+                    state,
+                    err,
+                )
+                self._value_version = contrib_version + 1
+            else:
+                if contrib_version > self._value_version:
+                    self._value_version = contrib_version
+                elif self.value != previous:
+                    self._value_version += 1
+                self.async_write_ha_state()
+                if self._value_version == contrib_version:
+                    return
+        self.send_entity_sync()
 
     @callback
     def send_entity_sync(self) -> None:
@@ -489,6 +604,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         self.send_event(
             {
                 CONF_TYPE: EVENT_ENTITY_SYNC,
+                CONF_VERSION: self._value_version,
                 CONF_PAYLOAD: [
                     {
                         CONF_TYPE: CONF_STATE,
@@ -497,6 +613,20 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
                 ],
             }
         )
+
+
+class VersionedExtraStoredData(ExtraStoredData):
+    """A platform's restore data with the value version added."""
+
+    def __init__(self, data: ExtraStoredData | None, version: int) -> None:
+        """Wrap the platform's restore data, if it has any."""
+        self.data = data
+        self.version = version
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the platform's data with the version."""
+        stored = self.data.as_dict() if self.data is not None else {}
+        return {**stored, CONF_VERSION: self.version}
 
 
 def apply_legacy_availability(msg: dict[str, Any]) -> None:

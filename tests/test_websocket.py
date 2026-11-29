@@ -221,6 +221,8 @@ async def test_websocket_discovery_and_entity_and_update_config_and_version(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     entity = mock_get_entity.return_value
+    entity.handle_entity_update.return_value = None
+    entity.handle_config_update.return_value = None
 
     websocket.register_websocket_handlers(hass)
     client = await hass_ws_client(hass)
@@ -289,6 +291,8 @@ async def test_websocket_entity_accepts_available_and_omitted_state(
 ) -> None:
     """Entity/discovery schemas accept available; entity state may be omitted."""
     entity = mock_get_entity.return_value
+    entity.handle_entity_update.return_value = None
+    entity.handle_config_update.return_value = None
 
     websocket.register_websocket_handlers(hass)
     client = await hass_ws_client(hass)

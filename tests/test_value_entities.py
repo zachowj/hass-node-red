@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.typing import (
 )
 
 from custom_components.nodered.const import DOMAIN, ECHO_TIMEOUT
+from custom_components.nodered.discovery import async_get_entity
 from custom_components.nodered.number import NodeRedNumber
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
@@ -37,9 +38,15 @@ async def _setup_nodered(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
 
-def _sync(value: Any) -> list[dict[str, Any]]:
+def _sync(value: Any, version: int) -> list[dict[str, Any]]:
     """Return the events expected when the companion sends an entity_sync."""
-    return [{"type": "entity_sync", "payload": [{"type": "state", "value": value}]}]
+    return [
+        {
+            "type": "entity_sync",
+            "version": version,
+            "payload": [{"type": "state", "value": value}],
+        }
+    ]
 
 
 async def _discover(
@@ -119,17 +126,19 @@ async def test_update_without_state_keeps_value(
 @pytest.mark.parametrize(
     ("component", "config", "expected", "events"),
     [
-        pytest.param("number", {}, "0.0", _sync(0.0), id="number"),
-        pytest.param("number", {"min_value": 10}, "10", _sync(10), id="number_min"),
-        pytest.param("text", {}, "", _sync(""), id="text"),
+        pytest.param("number", {}, "0.0", _sync(0.0, 1), id="number"),
+        pytest.param("number", {"min_value": 10}, "10", _sync(10, 1), id="number_min"),
+        pytest.param("text", {}, "", _sync("", 1), id="text"),
         pytest.param(
             "text", {"min_length": 2}, STATE_UNKNOWN, [], id="text_min_length"
         ),
         pytest.param(
             "text", {"pattern": "[a-z]+"}, STATE_UNKNOWN, [], id="text_pattern"
         ),
-        pytest.param("select", {"options": ["a", "b"]}, "a", _sync("a"), id="select"),
-        pytest.param("time", {}, "00:00:00", _sync("00:00:00"), id="time"),
+        pytest.param(
+            "select", {"options": ["a", "b"]}, "a", _sync("a", 1), id="select"
+        ),
+        pytest.param("time", {}, "00:00:00", _sync("00:00:00", 1), id="time"),
     ],
 )
 async def test_discovery_without_state_uses_default(
@@ -331,7 +340,7 @@ async def test_restored_state_used_without_discovery_value(
     )
     assert state is not None
     assert state.state == restored
-    assert events == _sync(synced)
+    assert events == _sync(synced, 0)
 
 
 @pytest.mark.parametrize(
@@ -366,7 +375,7 @@ async def test_discovery_value_wins_over_restored_state(
 @pytest.mark.parametrize(
     ("config", "expected", "events"),
     [
-        pytest.param({"max_length": 5}, "", _sync(""), id="max_length"),
+        pytest.param({"max_length": 5}, "", _sync("", 1), id="max_length"),
         pytest.param({"pattern": "[0-9]+"}, STATE_UNKNOWN, [], id="pattern"),
     ],
 )
@@ -513,13 +522,13 @@ NUMBER_DISCOVERY = {
         pytest.param(
             {"min_value": 10},
             "10",
-            [{"type": "value_change", "value": 10}],
+            [{"type": "value_change", "version": 2, "value": 10}],
             id="min_raised",
         ),
         pytest.param(
             {"max_value": 3},
             "3",
-            [{"type": "value_change", "value": 3}],
+            [{"type": "value_change", "version": 2, "value": 3}],
             id="max_lowered",
         ),
         pytest.param({"min_value": 1, "max_value": 9}, "5", [], id="still_inside"),
@@ -596,7 +605,7 @@ async def test_restored_number_outside_the_limits_is_clamped(
     )
     assert state is not None
     assert state.state == "10"
-    assert events == _sync(10)
+    assert events == _sync(10, 1)
 
 
 @pytest.mark.parametrize(
@@ -667,7 +676,7 @@ async def test_set_from_ha_applies_value(
     assert resp == {
         "id": 1,
         "type": "event",
-        "event": {"type": "value_change", "value": value},
+        "event": {"type": "value_change", "version": 2, "value": value},
     }
 
 
@@ -796,3 +805,365 @@ def test_lost_connection_forgets_pending_echoes(
     number.handle_lost_connection()
 
     assert not number._pending_echoes
+
+
+@pytest.mark.parametrize(
+    ("component", "config", "restored", "extra_data", "synced"), RESTORED_ENTITIES
+)
+@pytest.mark.parametrize(
+    ("saved", "version"),
+    [
+        pytest.param(4, 4, id="saved"),
+        pytest.param("4", 0, id="not_a_number"),
+    ],
+)
+async def test_restored_value_keeps_its_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    component: str,
+    config: dict[str, Any],
+    restored: str,
+    extra_data: dict[str, Any],
+    synced: Any,
+    saved: Any,
+    version: int,
+) -> None:
+    """A restored value is synced with the version saved with it."""
+    _state, events = await _discover_with_restored_state(
+        hass,
+        hass_ws_client,
+        component=component,
+        config=config,
+        restored=restored,
+        extra_data=extra_data | {"version": saved},
+        discovery={},
+    )
+    assert events == _sync(synced, version)
+
+
+async def test_adjusted_restored_value_gets_a_new_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A restored number clamped to the limits is a new value."""
+    _state, events = await _discover_with_restored_state(
+        hass,
+        hass_ws_client,
+        component="number",
+        config={"min_value": 10},
+        restored="7",
+        extra_data={
+            "native_value": 7,
+            "native_min_value": 0,
+            "native_max_value": 100,
+            "native_step": 1,
+            "native_unit_of_measurement": None,
+            "version": 4,
+        },
+        discovery={},
+    )
+    assert events == _sync(10, 5)
+
+
+async def _update(client: MockHAClientWebSocket, msg: dict[str, Any]) -> Any:
+    """Send a nodered/entity update and return the result it's answered with."""
+    await client.send_json(
+        {"type": "nodered/entity", "server_id": "s1", "node_id": "n1"} | msg
+    )
+    # Skip events sent before the reply
+    while (resp := await client.receive_json())["type"] != "result":
+        pass
+    assert resp["success"]
+    return resp["result"]
+
+
+@pytest.mark.parametrize(
+    ("discovered", "next_version"),
+    [
+        pytest.param("b", 6, id="different"),
+        pytest.param("a", 5, id="same"),
+    ],
+)
+async def test_discovery_value_is_new_only_if_it_differs(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    discovered: str,
+    next_version: int,
+) -> None:
+    """A discovery value other than the restored one gets the next version."""
+    mock_restore_cache_with_extra_data(
+        hass, [(State("select.value_entity", "a"), {"version": 4})]
+    )
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _discover(
+        client,
+        {
+            "component": "select",
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"name": "Value Entity", "options": ["a", "b"]},
+            "state": discovered,
+        },
+    )
+
+    assert await _update(client, {"id": 3, "state": "b"}) == {"version": next_version}
+
+
+async def test_update_reply_carries_the_version_when_it_sets_the_value(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Only an update that sets the value is answered with a version."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _discover(client, NUMBER_DISCOVERY)
+
+    assert await _update(client, {"id": 3, "state": 6}) == {"version": 2}
+    assert await _update(client, {"id": 4, "available": False}) is None
+    assert await _update(client, {"id": 5, "state": 7}) == {"version": 3}
+
+
+async def test_skipped_echo_keeps_the_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """An echo that isn't applied doesn't count as a new value."""
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
+
+    assert await _update(client, {"id": 10, "state": 1}) is None
+    assert await _update(client, {"id": 20, "state": 2}) is None
+    assert await _update(client, {"id": 30, "state": 8}) == {"version": 4}
+
+
+@pytest.mark.parametrize(
+    ("component", "config", "value", "saved"),
+    [
+        pytest.param(
+            "number",
+            {},
+            5,
+            {
+                "native_value": 5,
+                "native_min_value": 0.0,
+                "native_max_value": 100.0,
+                "native_step": 1.0,
+                "native_unit_of_measurement": None,
+            },
+            id="number",
+        ),
+        pytest.param(
+            "text",
+            {},
+            "hello",
+            {"native_value": "hello", "native_min": 0, "native_max": 100},
+            id="text",
+        ),
+        pytest.param("select", {"options": ["a", "b"]}, "b", {}, id="select"),
+        pytest.param("time", {}, "12:34:00", {}, id="time"),
+    ],
+)
+async def test_version_is_saved_with_the_restore_data(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    component: str,
+    config: dict[str, Any],
+    value: Any,
+    saved: dict[str, Any],
+) -> None:
+    """The version is saved next to the platform's own restore data."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _discover(
+        client,
+        {
+            "component": component,
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"name": "Value Entity", **config},
+            "state": value,
+        },
+    )
+    entity = async_get_entity(hass, "s1", "n1")
+    assert entity is not None
+
+    assert entity.extra_restore_state_data.as_dict() == saved | {"version": 1}
+
+
+async def test_no_value_keeps_the_saved_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """When the restored text and the default are both rejected, nothing is new."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State("text.value_entity", "restored"),
+                {
+                    "native_value": "restored",
+                    "native_min": 0,
+                    "native_max": 100,
+                    "version": 4,
+                },
+            )
+        ],
+    )
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    assert (
+        await _discover(
+            client,
+            {
+                "component": "text",
+                "server_id": "s1",
+                "node_id": "n1",
+                "config": {"name": "Value Entity", "pattern": "[0-9]+"},
+            },
+        )
+        == []
+    )
+
+    assert await _update(client, {"id": 3, "state": "12"}) == {"version": 5}
+
+
+SELECT_DISCOVERY = {
+    "type": "nodered/discovery",
+    "component": "select",
+    "server_id": "s1",
+    "node_id": "n1",
+    "config": {"name": "Value Entity", "options": ["a", "b"]},
+}
+
+
+@pytest.mark.parametrize(
+    ("restored", "discovered", "expected", "events", "next_version"),
+    [
+        pytest.param(
+            "a", {"state": "b", "version": 3}, "a", _sync("a", 4), 5, id="lower"
+        ),
+        pytest.param(
+            "c",
+            {"state": "b", "version": 3},
+            "b",
+            _sync("b", 5),
+            6,
+            id="lower_restored_not_an_option",
+        ),
+        pytest.param("a", {"state": "a", "version": 4}, "a", [], 5, id="equal"),
+        pytest.param(
+            "a",
+            {"state": "b", "version": 4},
+            "b",
+            _sync("b", 5),
+            6,
+            id="equal_changed_in_node_red",
+        ),
+        pytest.param("a", {"state": "b", "version": 9}, "b", [], 10, id="higher"),
+        pytest.param("a", {"state": "b"}, "b", [], 6, id="no_version"),
+    ],
+)
+async def test_discovery_keeps_the_newer_value(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    restored: str,
+    discovered: dict[str, Any],
+    expected: str,
+    events: list[dict[str, Any]],
+    next_version: int,
+) -> None:
+    """The value versions decide between Node-RED's value and the restored one."""
+    mock_restore_cache_with_extra_data(
+        hass, [(State("select.value_entity", restored), {"version": 4})]
+    )
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+
+    assert await _discover(client, SELECT_DISCOVERY | discovered) == events
+    assert hass.states.get("select.value_entity").state == expected
+    assert await _update(client, {"id": 3, "state": "a"}) == {"version": next_version}
+
+
+async def test_discovery_with_an_older_version_clamps_the_restored_number(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A newer restored number outside the limits is clamped and synced."""
+    _state, events = await _discover_with_restored_state(
+        hass,
+        hass_ws_client,
+        component="number",
+        config={"min_value": 10},
+        restored="7",
+        extra_data={
+            "native_value": 7,
+            "native_min_value": 0,
+            "native_max_value": 100,
+            "native_step": 1,
+            "native_unit_of_measurement": None,
+            "version": 4,
+        },
+        discovery={"state": 12, "version": 3},
+    )
+    assert events == _sync(10, 5)
+
+
+@pytest.mark.parametrize(
+    ("rediscovered", "expected", "events", "next_version"),
+    [
+        pytest.param({"state": "b", "version": 0}, "a", _sync("a", 1), 2, id="lower"),
+        pytest.param({"state": "a", "version": 1}, "a", [], 2, id="equal"),
+        pytest.param(
+            {"state": "b", "version": 1},
+            "b",
+            _sync("b", 2),
+            3,
+            id="equal_changed_in_node_red",
+        ),
+        pytest.param({"state": "b", "version": 5}, "b", [], 6, id="higher"),
+        pytest.param(
+            {"state": "c", "version": 1}, "a", _sync("a", 2), 3, id="not_an_option"
+        ),
+        pytest.param({"state": "b"}, "a", [], 2, id="no_version"),
+    ],
+)
+async def test_rediscovery_keeps_the_newer_value(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    rediscovered: dict[str, Any],
+    expected: str,
+    events: list[dict[str, Any]],
+    next_version: int,
+) -> None:
+    """Re-discovery with a version compares Node-RED's value with the entity's."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    # Version 1 for "a", told to Node-RED with entity_sync
+    sent = await _send(client, {"id": 1, "state": "a", "version": 0} | SELECT_DISCOVERY)
+    assert [e["event"] for e in sent] == _sync("a", 1)
+
+    sent = await _send(client, {"id": 3} | SELECT_DISCOVERY | rediscovered)
+
+    # Re-discovery moves the subscription, so events go to its id
+    assert sent == [{"id": 3, "type": "event", "event": e} for e in events]
+    assert hass.states.get("select.value_entity").state == expected
+    assert await _update(client, {"id": 5, "state": "a"}) == {"version": next_version}
+
+
+async def test_discovery_rejects_a_negative_version(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A value version can't be negative."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "state": "a", "version": -1} | SELECT_DISCOVERY)
+    resp = await client.receive_json()
+
+    assert not resp["success"]
+    assert resp["error"]["code"] == "invalid_format"
