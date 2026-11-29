@@ -319,6 +319,11 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         self._attr_available = False
         self.async_write_ha_state()
 
+    async def async_added_to_hass(self) -> None:
+        """Go unavailable when the discovery's connection closes."""
+        await super().async_added_to_hass()
+        self._connection.subscriptions[self._message_id] = self.handle_lost_connection
+
     @callback
     def handle_discovery_update(
         self, msg: dict[str, Any], connection: ActiveConnection
