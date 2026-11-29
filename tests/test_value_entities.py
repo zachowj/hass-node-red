@@ -1181,6 +1181,43 @@ async def test_discovery_with_an_older_version_clamps_the_restored_number(
 
 
 @pytest.mark.parametrize(
+    ("discovery", "events", "next_version"),
+    [
+        pytest.param({"state": 120}, _sync(100, 1), 2, id="no_version"),
+        pytest.param({"state": 120, "version": 0}, _sync(100, 1), 2, id="equal"),
+        pytest.param({"state": 120, "version": 3}, _sync(100, 4), 5, id="higher"),
+    ],
+)
+async def test_discovery_number_outside_the_limits_is_clamped(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    discovery: dict[str, Any],
+    events: list[dict[str, Any]],
+    next_version: int,
+) -> None:
+    """Node-RED's number outside the limits is clamped and synced as a new value."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+
+    assert (
+        await _discover(
+            client,
+            {
+                "component": "number",
+                "server_id": "s1",
+                "node_id": "n1",
+                "config": {"name": "Value Entity", "max_value": 100},
+            }
+            | discovery,
+        )
+        == events
+    )
+    assert hass.states.get("number.value_entity").state == "100"
+    assert await _update(client, {"id": 3, "state": 50}) == {"version": next_version}
+
+
+@pytest.mark.parametrize(
     ("rediscovered", "expected", "events", "next_version"),
     [
         pytest.param({"state": "b", "version": 0}, "a", _sync("a", 1), 2, id="lower"),

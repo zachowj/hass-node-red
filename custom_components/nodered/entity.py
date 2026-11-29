@@ -429,7 +429,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         if self.value is None:
             self._value_version = saved
             return
-        self._value_version = self._pick_version(restored, saved)
+        self._value_version = self._pick_version(restored, saved, from_node_red)
         contrib_version = self._discovered_version
         if not from_node_red or (
             contrib_version is not None and contrib_version != self._value_version
@@ -440,28 +440,40 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         """Set the newest usable value, and return whether it's Node-RED's.
 
         Node-RED's value from discovery is used unless its version shows it
-        missed the restored value. With neither, the default is used.
+        missed the restored value. With neither, the default is used. Node-RED's
+        value that accept_value adjusts is a new value, not Node-RED's.
         """
         contrib_version = self._discovered_version
         if self.value is not None and (
             contrib_version is None or contrib_version >= saved
         ):
-            return True
+            return self._accept_node_red_value()
         if (value := self._accepted_or_none(restored)) is not None:
             setattr(self, self.value_attr, value)
             return False
         if self.value is not None:
             # Node-RED's value, as the newer restored one can't be used
-            return True
+            return self._accept_node_red_value()
         setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
         return False
 
-    def _pick_version(self, restored: Any, saved: int) -> int:
+    def _accept_node_red_value(self) -> bool:
+        """Apply accept_value to Node-RED's value, and return whether it's unchanged.
+
+        The value passed validate_state at discovery, but a number's limits
+        are only set after its value.
+        """
+        sent = self.value
+        setattr(self, self.value_attr, self.accept_value(sent))
+        return self.value == sent
+
+    def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
         """Return the version for the value picked."""
         contrib_version = self._discovered_version
         if contrib_version is not None and contrib_version > saved:
-            # The restored state is older than Node-RED's value
-            return contrib_version
+            # The restored state is older than Node-RED's value, which is used
+            # as sent or as accept_value adjusted it
+            return contrib_version if from_node_red else contrib_version + 1
         # Only the restored value as it was keeps the saved version
         return saved + 1 if self.value != restored else saved
 
