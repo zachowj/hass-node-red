@@ -2,6 +2,7 @@
 
 from custom_components.nodered import number
 from custom_components.nodered.const import CONF_CONFIG, CONF_NUMBER
+from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.number import NodeRedNumber
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant
@@ -167,5 +168,5 @@ def test_update_discovery_config_sets_number_attributes(
 def test_class_attributes() -> None:
     """Test that the class has correct constant attributes."""
     # These are defined directly on the class
-    assert NodeRedNumber._bidirectional is True
+    assert issubclass(NodeRedNumber, NodeRedBidirectionalEntity)
     assert NodeRedNumber.component == CONF_NUMBER

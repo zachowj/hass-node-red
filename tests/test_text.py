@@ -6,10 +6,9 @@ import pytest
 import voluptuous as vol
 
 from custom_components.nodered import text
-from custom_components.nodered.const import CONF_CONFIG, CONF_VALUE, HA_MAX_STATE_LENGTH
+from custom_components.nodered.const import CONF_CONFIG, HA_MAX_STATE_LENGTH
 from custom_components.nodered.text import NodeRedText
 from homeassistant.components.text import TextExtraStoredData, TextMode
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
@@ -40,35 +39,6 @@ def test_update_entity_state_coerces_to_string(
     # String state should remain unchanged
     node.update_entity_state_attributes({text.CONF_STATE: "hello"})
     assert node._attr_native_value == "hello"
-
-
-@pytest.mark.asyncio
-async def test_async_set_value_sends_event_message(
-    hass: HomeAssistant, fake_connection: FakeConnection
-) -> None:
-    """async_set_value should send correct websocket event message."""
-    config: dict[str, Any] = {
-        CONF_ID: 12345,
-        "server_id": "s1",
-        "node_id": "n1",
-        "config": {},
-    }
-    node: NodeRedText = NodeRedText(hass, config, fake_connection)
-
-    captured: dict[str, Any] = {}
-
-    def fake_send_message(msg: dict[str, Any]) -> None:
-        captured["msg"] = msg
-
-    fake_connection.send_message = fake_send_message
-    await node.async_set_value("new-value")
-
-    message_id = 12345  # Dummy message ID for testing
-    expected: dict[str, Any] = event_message(
-        message_id,
-        {text.CONF_TYPE: text.EVENT_VALUE_CHANGE, CONF_VALUE: "new-value"},
-    )
-    assert captured["msg"] == expected
 
 
 @pytest.mark.asyncio

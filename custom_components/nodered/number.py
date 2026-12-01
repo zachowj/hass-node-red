@@ -11,21 +11,13 @@ from homeassistant.components.number.const import (
     NumberMode,
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    CONF_ICON,
-    CONF_STATE,
-    CONF_TYPE,
-    CONF_UNIT_OF_MEASUREMENT,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-)
+from homeassistant.const import CONF_ICON, CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_NUMBER, CONF_VALUE, EVENT_VALUE_CHANGE, NUMBER_ICON
-from .entity import NodeRedEntity, async_setup_discovery, reject_null_state
+from .const import CONF_CONFIG, CONF_NUMBER, NUMBER_ICON
+from .entity import NodeRedInputEntity, async_setup_discovery
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,7 +37,7 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedNumber, async_add_entities)
 
 
-class NodeRedNumber(NodeRedEntity, RestoreNumber):
+class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
     """Node-RED number class."""
 
     _attr_native_min_value = DEFAULT_MIN_VALUE
@@ -53,10 +45,9 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
     _attr_native_step = DEFAULT_STEP
     _attr_native_value = None
     _attr_mode = NumberMode.AUTO
-    _bidirectional = True
     component = CONF_NUMBER
     update_attrs = (
-        *NodeRedEntity.update_attrs,
+        *NodeRedInputEntity.update_attrs,
         "_attr_native_value",
     )
 
@@ -70,7 +61,6 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
         super().__init__(hass, config, connection)
 
         self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
-        self._attr_native_value = config.get(CONF_STATE)
 
         self._attr_native_min_value = self._config.get(
             CONF_MIN_VALUE, DEFAULT_MIN_VALUE
@@ -83,23 +73,17 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
-        self._send_value_change(value)
+        self.apply_value_from_ha(value)
 
-    @callback
-    def _send_value_change(self, value: float) -> None:
-        self._connection.send_message(
-            event_message(
-                self._message_id, {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value}
-            )
-        )
+    def accept_value(self, value: float) -> float:
+        """Return the value moved inside the limits."""
+        return max(self._attr_native_min_value, min(value, self._attr_native_max_value))
 
     def _clamp_value(self) -> bool:
         """Move the value inside the limits, and return whether it changed."""
         if (value := self._attr_native_value) is None:
             return False
-        clamped = max(
-            self._attr_native_min_value, min(value, self._attr_native_max_value)
-        )
+        clamped = self.accept_value(value)
         if clamped == value:
             return False
         self._attr_native_value = clamped
@@ -110,31 +94,22 @@ class NodeRedNumber(NodeRedEntity, RestoreNumber):
         """Clamp the value after a limit change, and tell Node-RED if it moved."""
         if not self._clamp_value():
             return False
-        self._send_value_change(self._attr_native_value)
+        self.send_value_change(self._attr_native_value)
         return True
 
-    async def async_added_to_hass(self) -> None:
-        """Restore the value if discovery didn't send one, else use the minimum."""
-        await super().async_added_to_hass()
-        if self._attr_native_value is not None:
-            return
-        if (
-            (last_state := await self.async_get_last_state())
-            and (last_number_data := await self.async_get_last_number_data())
-            and last_state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-        ):
-            self._attr_native_value = last_number_data.native_value
-            self._clamp_value()
-        if self._attr_native_value is None:
-            self._attr_native_value = self.native_min_value
-        self.send_entity_sync(self._attr_native_value)
+    async def async_get_restored_value(self) -> float | None:
+        """Return the number saved before Home Assistant restarted, if any.
 
-    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Update the entity state attributes."""
-        reject_null_state(msg)
-        super().update_entity_state_attributes(msg)
-        if CONF_STATE in msg:
-            self._attr_native_value = msg[CONF_STATE]
+        The saved number is kept while the entity is unavailable, so it's used
+        whatever the last state was.
+        """
+        if last_number_data := await self.async_get_last_number_data():
+            return last_number_data.native_value
+        return None
+
+    def default_value(self) -> float:
+        """Use the minimum, like input_number."""
+        return self.native_min_value
 
     def update_config(self, msg: dict[str, Any]) -> None:
         """Update entity config."""

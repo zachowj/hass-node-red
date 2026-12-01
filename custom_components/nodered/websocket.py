@@ -61,6 +61,7 @@ from .const import (
     CONF_REMOVE,
     CONF_SERVER_ID,
     CONF_SUB_TYPE,
+    CONF_VERSION,
     CONTRIB_VERSION_DATA,
     DOMAIN,
     DOMAIN_DATA,
@@ -211,6 +212,8 @@ def _async_get_device(
         vol.Required(CONF_NODE_ID): cv.string,
         vol.Optional(CONF_CONFIG, default={}): dict,
         vol.Optional(CONF_STATE): vol.Any(bool, str, int, float, None),
+        # Node-RED's value version for the state
+        vol.Optional(CONF_VERSION): vol.All(int, vol.Range(min=0)),
         vol.Optional(CONF_ATTRIBUTES): dict,
         vol.Optional(CONF_AVAILABLE): bool,
         vol.Optional(CONF_REMOVE): bool,
@@ -244,7 +247,9 @@ def websocket_entity(
     """Sensor command."""
     if not contrib_supports_presence_available(hass, connection):
         apply_legacy_availability(msg)
-    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_entity_update)
+    _async_handle_update(
+        hass, connection, msg, lambda entity: entity.handle_entity_update(msg)
+    )
 
 
 @require_admin
@@ -260,7 +265,9 @@ def websocket_config_update(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
-    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_config_update)
+    _async_handle_update(
+        hass, connection, msg, lambda entity: entity.handle_config_update(msg)
+    )
 
 
 @callback
@@ -268,16 +275,15 @@ def _async_handle_update(
     hass: HomeAssistant,
     connection: ActiveConnection,
     msg: dict[str, Any],
-    handler: Callable[[NodeRedEntity, dict[str, Any]], None],
+    handler: Callable[[NodeRedEntity], dict[str, Any] | None],
 ) -> None:
     """Apply an update to its node's entity, if there is one, and reply.
 
     If the update raises, the websocket API replies with the error instead.
     """
     entity = async_get_entity(hass, msg[CONF_SERVER_ID], msg[CONF_NODE_ID])
-    if entity is not None:
-        handler(entity, msg)
-    connection.send_message(result_message(msg[CONF_ID]))
+    result = handler(entity) if entity is not None else None
+    connection.send_message(result_message(msg[CONF_ID], result))
 
 
 def _store_contrib_version(

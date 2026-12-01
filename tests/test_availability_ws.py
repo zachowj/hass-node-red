@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
@@ -416,3 +417,42 @@ async def test_reconnect_without_announce_is_legacy(
     assert state is not None
     assert state.state == "2"
     assert "keep" not in state.attributes
+
+
+BIDIRECTIONAL_DISCOVERIES = [
+    pytest.param("switch", {}, id="switch"),
+    pytest.param("button", {}, id="button"),
+    pytest.param("number", {"state": 5}, id="number"),
+]
+
+
+@pytest.mark.parametrize(("component", "extra"), BIDIRECTIONAL_DISCOVERIES)
+async def test_first_discovery_goes_unavailable_when_connection_closes(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    component: str,
+    extra: dict[str, Any],
+) -> None:
+    """An entity created by discovery goes unavailable when Node-RED disconnects."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _send(
+        hass,
+        client,
+        {
+            "id": 1,
+            "type": "nodered/discovery",
+            "component": component,
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"name": "Bidir"},
+        }
+        | extra,
+    )
+    entity_id = f"{component}.bidir"
+    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
+
+    await client.close()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE

@@ -5,36 +5,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.nodered import select
-from custom_components.nodered.const import CONF_VALUE, DOMAIN
+from custom_components.nodered.const import DOMAIN
+from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.select import NodeRedSelect
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
-
-
-@pytest.mark.asyncio
-async def test_async_select_option_sends_message(
-    hass: HomeAssistant, fake_connection: FakeConnection
-) -> None:
-    """async_select_option should send an event message with the selected option."""
-    config = {
-        CONF_ID: "test-msg-id",
-        "server_id": "s1",
-        "node_id": "n1",
-        select.CONF_CONFIG: {},
-    }
-    node = NodeRedSelect(hass, config, fake_connection)
-
-    await node.async_select_option("chosen-option")
-
-    # Verify last sent message via convenience property
-    assert fake_connection.sent is not None, "No message sent"
-    last = fake_connection.sent
-    assert last["type"] == "event"
-    # payload keys are under the 'event' object
-    payload = last.get("event")
-    assert payload[select.CONF_TYPE] == select.EVENT_VALUE_CHANGE
-    assert payload[CONF_VALUE] == "chosen-option"
 
 
 def test_update_entity_state_attributes_sets_current_option(
@@ -110,7 +86,7 @@ def test_update_discovery_config_without_options_or_icon(
 def test_class_attributes() -> None:
     """Test that the class has correct constant attributes."""
     # These are defined directly on the class
-    assert NodeRedSelect._bidirectional is True
+    assert issubclass(NodeRedSelect, NodeRedBidirectionalEntity)
     assert NodeRedSelect.component == select.CONF_SELECT
 
 

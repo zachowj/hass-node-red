@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from abc import abstractmethod
+from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, ClassVar
+import logging
+from time import monotonic
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import voluptuous as vol
 
@@ -24,6 +28,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_registry import async_get
+from homeassistant.helpers.restore_state import ExtraStoredData
 
 from .const import (
     CONF_ATTRIBUTES,
@@ -38,8 +43,11 @@ from .const import (
     CONF_REMOVE,
     CONF_SERVER_ID,
     CONF_VALUE,
+    CONF_VERSION,
     DOMAIN,
+    ECHO_TIMEOUT,
     EVENT_ENTITY_SYNC,
+    EVENT_VALUE_CHANGE,
     HA_MAX_STATE_LENGTH,
 )
 from .discovery import (
@@ -49,11 +57,14 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
+from .utils import contrib_echoes_value_change
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+_LOGGER = logging.getLogger(__name__)
 
 _UNSET = object()
 
@@ -66,7 +77,6 @@ class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
-    _bidirectional = False
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
@@ -83,12 +93,6 @@ class NodeRedEntity(Entity):
         if not type(self).component:
             msg = f"{type(self).__name__} must set class attribute `component`"
             raise TypeError(msg)
-        if self._bidirectional:
-            if connection is None:
-                msg = f"{type(self).__name__} requires a connection"
-                raise TypeError(msg)
-            self._message_id = config[CONF_ID]
-            self._connection = connection
         self.hass = hass
         self._server_id = config.get(CONF_SERVER_ID)
         self._node_id = config.get(CONF_NODE_ID)
@@ -124,12 +128,16 @@ class NodeRedEntity(Entity):
         self.async_write_ha_state()
 
     @callback
-    def handle_entity_update(self, msg: dict[str, Any]) -> None:
-        """Update entity state attributes and write state."""
+    def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Update entity state attributes and write state.
+
+        Returns the result to reply with, if any.
+        """
         with self._undo_on_error():
             self.update_entity_state_attributes(msg)
             self.validate_state()
         self.async_write_ha_state()
+        return None
 
     @contextmanager
     def _undo_on_error(self) -> Generator[None]:
@@ -171,25 +179,6 @@ class NodeRedEntity(Entity):
             msg = f"State is longer than {HA_MAX_STATE_LENGTH} characters"
             raise vol.Invalid(msg, path=[CONF_STATE])
 
-    @callback
-    def send_entity_sync(self, value: Any) -> None:
-        """Tell Node-RED about a value it didn't send, without a value change."""
-        self._connection.send_message(
-            event_message(
-                self._message_id,
-                {
-                    CONF_TYPE: EVENT_ENTITY_SYNC,
-                    CONF_PAYLOAD: [{CONF_TYPE: CONF_STATE, CONF_VALUE: value}],
-                },
-            )
-        )
-
-    @callback
-    def handle_lost_connection(self) -> None:
-        """Mark entity unavailable after losing connection."""
-        self._attr_available = False
-        self.async_write_ha_state()
-
     async def _async_remove_from_hass(self) -> None:
         """Remove entity state and registry entry.
 
@@ -228,14 +217,6 @@ class NodeRedEntity(Entity):
         self.update_discovery_device_info(msg)
         if CONF_CONFIG in msg:
             self.update_discovery_config(msg)
-
-        # Bidirectional subscription handling
-        if self._bidirectional and "id" in msg:
-            self._attr_available = msg.get(CONF_AVAILABLE, True)
-            self._message_id = msg["id"]
-            self._connection = connection
-            self._connection.subscriptions[msg["id"]] = self.handle_lost_connection
-
         self.async_write_ha_state()
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
@@ -318,6 +299,387 @@ class NodeRedEntity(Entity):
     async def async_added_to_hass(self) -> None:
         """Start receiving Node-RED messages when added to Home Assistant."""
         self.async_on_remove(async_register_entity(self.hass, self))
+
+
+class NodeRedBidirectionalEntity(NodeRedEntity):
+    """An entity that also sends events to Node-RED over its connection."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config: dict[str, Any],
+        connection: ActiveConnection | None = None,
+    ) -> None:
+        """Initialize the entity with the connection that discovered it."""
+        if connection is None:
+            msg = f"{type(self).__name__} requires a connection"
+            raise TypeError(msg)
+        self._message_id = config[CONF_ID]
+        self._connection = connection
+        super().__init__(hass, config, connection)
+
+    @callback
+    def send_event(self, event: dict[str, Any]) -> None:
+        """Send an event to Node-RED on the discovery's subscription."""
+        self._connection.send_message(event_message(self._message_id, event))
+
+    @callback
+    def handle_lost_connection(self) -> None:
+        """Mark entity unavailable after losing connection."""
+        self._attr_available = False
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Go unavailable when the discovery's connection closes."""
+        await super().async_added_to_hass()
+        self._connection.subscriptions[self._message_id] = self.handle_lost_connection
+        self.async_on_remove(self._unsubscribe_lost_connection)
+
+    @callback
+    def _unsubscribe_lost_connection(self) -> None:
+        """Stop watching the subscription's connection.
+
+        The subscription is left alone if something else took it over.
+        """
+        subscriptions = self._connection.subscriptions
+        if subscriptions.get(self._message_id) == self.handle_lost_connection:
+            del subscriptions[self._message_id]
+
+    @callback
+    def handle_discovery_update(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Move to the re-discovery's connection and subscription.
+
+        The old connection may close after the re-discovery, as when Home
+        Assistant notices a dropped connection only after Node-RED reconnects.
+        """
+        if CONF_REMOVE not in msg and CONF_ID in msg:
+            self._unsubscribe_lost_connection()
+            self._attr_available = msg.get(CONF_AVAILABLE, True)
+            self._message_id = msg[CONF_ID]
+            self._connection = connection
+            connection.subscriptions[msg[CONF_ID]] = self.handle_lost_connection
+        super().handle_discovery_update(msg, connection)
+
+
+class NodeRedInputEntity(NodeRedBidirectionalEntity):
+    """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
+
+    # The _attr_ that holds the entity's value
+    value_attr: ClassVar[str] = "_attr_native_value"
+    # (time sent, value) for each value_change an older contrib will echo.
+    # None until the first value_change is sent, False if contrib doesn't echo.
+    _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
+    # Goes up each time the companion applies a value, and is kept with the
+    # restored state, so Node-RED can tell which value is newer
+    _value_version = 0
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config: dict[str, Any],
+        connection: ActiveConnection | None = None,
+    ) -> None:
+        """Initialize the entity, keeping Node-RED's version for its value."""
+        # Node-RED's version for the value it sent at discovery, if it sent both
+        self._discovered_version: int | None = (
+            config.get(CONF_VERSION) if CONF_STATE in config else None
+        )
+        super().__init__(hass, config, connection)
+
+    @property
+    def value(self) -> Any:
+        """Return the entity's value."""
+        return getattr(self, self.value_attr, None)
+
+    def value_from_node_red(self, state: Any) -> Any:
+        """Convert a state from Node-RED to a value, or raise vol.Invalid."""
+        return state
+
+    def value_to_node_red(self, value: Any) -> Any:
+        """Convert a value to what Node-RED receives."""
+        return value
+
+    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
+        """Apply the value, attributes and availability from Node-RED."""
+        reject_null_state(msg)
+        value = (
+            self.value_from_node_red(msg[CONF_STATE]) if CONF_STATE in msg else _UNSET
+        )
+        super().update_entity_state_attributes(msg)
+        if value is not _UNSET:
+            setattr(self, self.value_attr, value)
+
+    @abstractmethod
+    async def async_get_restored_value(self) -> Any:
+        """Return the value saved before Home Assistant restarted, if any."""
+
+    @abstractmethod
+    def default_value(self) -> Any:
+        """Return the value to use when there is no other, like the helper's."""
+
+    def accept_value(self, value: Any) -> Any:
+        """Return the value to use, possibly adjusted, or raise vol.Invalid."""
+        return value
+
+    def _accepted_or_none(self, value: Any) -> Any:
+        """Return what accept_value makes of the value, which may be adjusted.
+
+        None stays None. A rejected value is logged and gives None.
+        """
+        if value is None:
+            return None
+        try:
+            return self.accept_value(value)
+        except vol.Invalid as err:
+            _LOGGER.debug("Not using %r for %s: %s", value, self.entity_id, err)
+            return None
+
+    async def async_added_to_hass(self) -> None:
+        """Pick the value and its version, and tell Node-RED what it's missing."""
+        await super().async_added_to_hass()
+        saved = await self._async_get_restored_version()
+        restored = await self.async_get_restored_value()
+        from_node_red = self._pick_value(restored, saved)
+        if self.value is None:
+            self._value_version = saved
+            return
+        self._value_version = self._pick_version(restored, saved, from_node_red)
+        contrib_version = self._discovered_version
+        if not from_node_red or (
+            contrib_version is not None and contrib_version != self._value_version
+        ):
+            self.send_entity_sync()
+
+    def _pick_value(self, restored: Any, saved: int) -> bool:
+        """Set the newest usable value, and return whether it's Node-RED's.
+
+        Node-RED's value from discovery is used unless its version shows it
+        missed the restored value. With neither, the default is used. Node-RED's
+        value that accept_value adjusts is a new value, not Node-RED's.
+        """
+        contrib_version = self._discovered_version
+        if self.value is not None and (
+            contrib_version is None or contrib_version >= saved
+        ):
+            return self._accept_node_red_value()
+        if (value := self._accepted_or_none(restored)) is not None:
+            setattr(self, self.value_attr, value)
+            return False
+        if self.value is not None:
+            # Node-RED's value, as the newer restored one can't be used
+            return self._accept_node_red_value()
+        setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
+        return False
+
+    def _accept_node_red_value(self) -> bool:
+        """Apply accept_value to Node-RED's value, and return whether it's unchanged.
+
+        The value passed validate_state at discovery, but a number's limits
+        are only set after its value.
+        """
+        sent = self.value
+        setattr(self, self.value_attr, self.accept_value(sent))
+        return self.value == sent
+
+    def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
+        """Return the version for the value picked."""
+        contrib_version = self._discovered_version
+        if contrib_version is not None and contrib_version > saved:
+            # The restored state is older than Node-RED's value, which is used
+            # as sent or as accept_value adjusted it
+            return contrib_version if from_node_red else contrib_version + 1
+        # Only the restored value as it was keeps the saved version
+        return saved + 1 if self.value != restored else saved
+
+    async def _async_get_restored_version(self) -> int:
+        """Return the value version saved before Home Assistant restarted."""
+        if (extra_data := await self.async_get_last_extra_data()) is None:
+            return 0
+        version = extra_data.as_dict().get(CONF_VERSION)
+        return version if isinstance(version, int) else 0
+
+    async def async_get_saved_value(self) -> Any:
+        """Return the value saved with the version, if any.
+
+        Only saved for platforms without restore data of their own, whose
+        restored state is lost while the entity is unavailable.
+        """
+        if (extra_data := await self.async_get_last_extra_data()) is None or (
+            value := extra_data.as_dict().get(CONF_VALUE)
+        ) is None:
+            return None
+        try:
+            return self.value_from_node_red(value)
+        except vol.Invalid as err:
+            _LOGGER.debug("Not using saved %r for %s: %s", value, self.entity_id, err)
+            return None
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Keep the value version with the platform's restore data.
+
+        The value is kept too when the platform has no restore data of its own.
+        """
+        data = super().extra_restore_state_data
+        value = None
+        if data is None and self.value is not None:
+            value = self.value_to_node_red(self.value)
+        return VersionedExtraStoredData(data, self._value_version, value)
+
+    @callback
+    def apply_value_from_ha(self, value: Any) -> None:
+        """Apply a value set in Home Assistant, then tell Node-RED.
+
+        Home Assistant has already validated the value. An older contrib echoes
+        it back, which _skip_stale_echo drops.
+        """
+        setattr(self, self.value_attr, value)
+        self.async_write_ha_state()
+        self.send_value_change(value)
+
+    @callback
+    def send_value_change(self, value: Any) -> None:
+        """Tell Node-RED the value changed, which fires its Listen nodes."""
+        self._value_version += 1
+        value = self.value_to_node_red(value)
+        if self._pending_echoes is None:
+            # First value_change on this subscription
+            self._pending_echoes = (
+                deque()
+                if contrib_echoes_value_change(self.hass, self._connection)
+                else False
+            )
+        if self._pending_echoes is not False:
+            self._pending_echoes.append((monotonic(), value))
+        self.send_event(
+            {
+                CONF_TYPE: EVENT_VALUE_CHANGE,
+                CONF_VERSION: self._value_version,
+                CONF_VALUE: value,
+            }
+        )
+
+    @callback
+    def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Skip echoes of older values, then apply the update.
+
+        When it sets the value, the reply carries the new value version.
+        """
+        self._skip_stale_echo(msg)
+        super().handle_entity_update(msg)
+        if CONF_STATE not in msg:
+            return None
+        self._value_version += 1
+        return {CONF_VERSION: self._value_version}
+
+    def _skip_stale_echo(self, msg: dict[str, Any]) -> None:
+        """Drop the state of an echo when newer values are still on their way.
+
+        An older contrib sends each value_change straight back, in order. The
+        echoes of older values are skipped, so the value doesn't step back
+        through them, and so is the last one unless a real update from Node-RED
+        changed the value meanwhile. Skipping also keeps a number at 2.0 from
+        becoming 2. A state that isn't the next echo is a real update.
+        """
+        pending = self._pending_echoes
+        if not pending or CONF_STATE not in msg:
+            return
+        expired = monotonic() - ECHO_TIMEOUT
+        while pending and pending[0][0] < expired:
+            pending.popleft()
+        if pending and pending[0][1] == msg[CONF_STATE]:
+            pending.popleft()
+            # The last echo is applied only if a real update moved the value
+            if pending or self.value_to_node_red(self.value) == msg[CONF_STATE]:
+                del msg[CONF_STATE]
+
+    @callback
+    def handle_lost_connection(self) -> None:
+        """Forget values sent on the lost connection."""
+        if self._pending_echoes:
+            self._pending_echoes.clear()
+        super().handle_lost_connection()
+
+    @callback
+    def handle_discovery_update(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Forget values sent on the old subscription, then compare values.
+
+        Without Node-RED's version, the state is ignored and the value kept.
+        """
+        if CONF_ID in msg:
+            self._pending_echoes = None
+        super().handle_discovery_update(msg, connection)
+        if CONF_REMOVE not in msg and CONF_STATE in msg and CONF_VERSION in msg:
+            self._sync_rediscovered_value(msg[CONF_STATE], msg[CONF_VERSION])
+
+    @callback
+    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> None:
+        """Apply Node-RED's value unless it's older, and send what it's missing.
+
+        A value from Node-RED that the entity rejects is replaced by the
+        entity's own value.
+        """
+        if contrib_version >= self._value_version:
+            previous = self.value
+            try:
+                with self._undo_on_error():
+                    self.update_entity_state_attributes({CONF_STATE: state})
+                    self.validate_state()
+            except vol.Invalid as err:
+                _LOGGER.debug(
+                    "Keeping %s instead of %r from Node-RED: %s",
+                    self.entity_id,
+                    state,
+                    err,
+                )
+                self._value_version = contrib_version + 1
+            else:
+                if contrib_version > self._value_version:
+                    self._value_version = contrib_version
+                elif self.value != previous:
+                    self._value_version += 1
+                self.async_write_ha_state()
+                if self._value_version == contrib_version:
+                    return
+        self.send_entity_sync()
+
+    @callback
+    def send_entity_sync(self) -> None:
+        """Tell Node-RED about a value it didn't send, without a value change."""
+        self.send_event(
+            {
+                CONF_TYPE: EVENT_ENTITY_SYNC,
+                CONF_VERSION: self._value_version,
+                CONF_PAYLOAD: [
+                    {
+                        CONF_TYPE: CONF_STATE,
+                        CONF_VALUE: self.value_to_node_red(self.value),
+                    }
+                ],
+            }
+        )
+
+
+class VersionedExtraStoredData(ExtraStoredData):
+    """A platform's restore data with the value version, and the value without it."""
+
+    def __init__(
+        self, data: ExtraStoredData | None, version: int, value: Any = None
+    ) -> None:
+        """Wrap the platform's restore data, if it has any."""
+        self.data = data
+        self.version = version
+        self.value = value
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the platform's data with the version, or the value and version."""
+        if self.data is not None:
+            return {**self.data.as_dict(), CONF_VERSION: self.version}
+        return {CONF_VALUE: self.value, CONF_VERSION: self.version}
 
 
 def apply_legacy_availability(msg: dict[str, Any]) -> None:
