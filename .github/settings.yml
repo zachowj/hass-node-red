@@ -21,3 +21,6 @@ labels:
     color: "008672"
   - name: "Stale"
     color: "930191"
+  - name: "triage"
+    color: "d4c5f9"
+    description: "Needs a first look"
