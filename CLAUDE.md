@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Node-RED Companion: a Home Assistant custom integration (`custom_components/nodered`, domain `nodered`) that is the HA-side counterpart of the `node-red-contrib-home-assistant-websocket` Node-RED package. Node-RED talks to it only over the HA websocket API (`nodered/*` commands); it creates/updates HA entities, registers webhooks, fires device triggers/actions, and handles conversation sentences. Supports HA 2024.5+ and contrib v0.57+. Distributed via HACS.
+
+## Commands
+
+A uv-managed `.venv` (Python 3.14) is used; activate it or prefix with `.venv/bin/`.
+
+- Setup deps + pre-commit hooks: `scripts/setup`
+- All tests (stops on first failure, writes coverage.xml): `scripts/test`
+- Single test: `pytest tests/test_init.py -k test_setup_unload_and_reload_entry`
+- Coverage for the integration: `pytest --cov=custom_components.nodered --cov-report term-missing tests`
+- Lint/format (ruff check --fix + ruff format, via pre-commit): `scripts/lint`
+- Run a dev HA instance with the integration loaded (config in `./config`): `scripts/dev`
+- Switch installed HA version for testing: `scripts/version [stable|beta|dev|list|<x.y.z>]`
+
+CI also runs HACS and hassfest validation. Commits follow Conventional Commits; release-please bumps `manifest.json`'s `version`, which is the single source of truth (`version.py` reads it).
+
+## Architecture
+
+**Setup** (`__init__.py`): forwards all platforms in `discovery.SUPPORTED_COMPONENTS`, registers the websocket commands (`websocket.register_websocket_handlers`), and fires a `nodered` bus event (`loaded`/`unloaded`). Runtime state lives in `hass.data[DOMAIN_DATA]`.
+
+**Discovery / entity routing** (`discovery.py`) — no dispatcher signals; it is a direct registry in `hass.data[DOMAIN_DATA]`:
+- Each platform's `async_setup_entry` calls `entity.async_setup_discovery(...)`, which registers a `discover` callback per component under `DISCOVERY_PLATFORMS`.
+- `nodered/discovery` → `async_discover`: the entity key is `nodered-{server_id}-{node_id}` (also the `unique_id`). First message creates the entity via the platform callback and records the key in `ALREADY_DISCOVERED`; later messages call `entity.handle_discovery_update` (config/device-info updates, `remove`, or `remove: "change_entity_type"` which removes then re-discovers as a new type).
+- Entities register themselves in `ENTITIES` on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` look entities up there via `async_get_entity`.
+- On removal (including an aborted add), the entity forgets its discovery key so a later discovery recreates it.
+
+**Entities** (`entity.py`): three-level hierarchy; every concrete class must set `component` (the `CONF_*` constant) or `__init__` raises `TypeError`.
+- `NodeRedEntity`: read-only entities (sensor, binary_sensor). State updates run inside `_undo_on_error`: every attribute in `update_attrs` is snapshotted and restored if `validate_state()` raises, so HA never holds a rejected state. Subclasses that add updatable `_attr_*` fields must extend it: `update_attrs = (*Base.update_attrs, "_attr_...")`.
+- `NodeRedBidirectionalEntity` (button, switch): keeps the discovering websocket `connection` + message `id`, sends events to Node-RED with `send_event`, goes unavailable when that subscription closes, and moves to the new connection on re-discovery.
+- `NodeRedInputEntity` (number, select, text, time; modeled on HA input helpers): value can be set from either side. Subclasses implement `async_get_restored_value`, `default_value`, and optionally `accept_value` / `value_from_node_red` / `value_to_node_red`. A monotonically increasing value version (persisted via `VersionedExtraStoredData` in restore data) decides whether Node-RED's or HA's value is newer at startup and re-discovery; HA-side changes send `value_change`, and missing values are pushed with `entity_sync`. Older contrib (< `CONTRIB_MIN_VERSION_NO_ECHO`) echoes `value_change` back, which `_skip_stale_echo` drops.
+- Removing an entity deletes its registry entry (MQTT-style) rather than leaving a restored "unavailable" entity.
+
+**Contrib version is per connection**: `nodered/version` stores the announced contrib version in `hass.data[CONTRIB_VERSION_DATA]` keyed by `id(connection)` and clears it on disconnect. `utils.contrib_*` helpers gate behaviour on it (e.g. connections that never announced get `apply_legacy_availability`: a state without `available` means available). Behaviour changes that depend on contrib features should be gated the same way.
+
+**Websocket** (`websocket.py`, `sentence.py`): all commands are `@require_admin` with voluptuous schemas; reply with `result_message`/`error_message`. Exceptions raised in handlers become error replies. Webhooks are tracked in `hass.data` and all unregistered on unload. `sentence.py` registers conversation triggers and awaits Node-RED responses via futures.
+
+Adding a platform: add the module, the `CONF_*` constant, add it to `SUPPORTED_COMPONENTS`, and subclass `NodeRedEntity` using `async_setup_discovery`.
+
+## Conventions (from `.github/copilot-instructions.md`)
+- Imports at module top (tests too); inline imports only with a comment explaining why (e.g. circular import). Type-only imports go in `if TYPE_CHECKING:`.
+- Type-hint public APIs and tests (`-> None` on `__init__`, built-in generics, `collections.abc.Callable`). Google-style docstrings (ruff `D` rules enforced; relaxed for `tests/**`).
+- Tests use `pytest-homeassistant-custom-component` (`asyncio_mode = auto`). Prefer realistic integration tests: `MockConfigEntry` + `hass.config_entries.async_setup`, drive behaviour through websocket commands (`hass_ws_client`) rather than calling internals or hand-editing `hass.data`, and `await hass.async_block_till_done()`.
+- `tests/helpers.py` `FakeConnection` (fixture `fake_connection`) stands in for an `ActiveConnection`; assert multiple/ordered messages via `fake_connection.sent_history` (deep-copied), `reset()` between phases.

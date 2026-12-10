@@ -6,18 +6,22 @@
 
   - The custom integration resides in `custom_components/nodered`.
   - `manifest.json` defines dependencies (`conversation`, `mqtt`) and exposes a single config entry.
-  - `__init__.py` initializes discovery (`start_discovery`), registers websocket handlers, and fires lifecycle events.
-  - Entity platforms (e.g., `binary_sensor.py`, `button.py`) dynamically create/update entities based on dispatcher signals.
+  - `__init__.py` forwards the platforms in `discovery.SUPPORTED_COMPONENTS`, registers websocket handlers, and fires `nodered` lifecycle events (`loaded`/`unloaded`).
+  - Each entity platform (e.g., `binary_sensor.py`, `button.py`) calls `entity.async_setup_discovery` in `async_setup_entry` to register the callback that creates its entities.
 
 - **Discovery and Communication:**
 
-  - Node-RED communicates with Home Assistant via websockets (`websocket.py`).
-  - Discovery messages are brokered by `discovery.py`, which tracks entities using `ALREADY_DISCOVERED` hashes.
-  - Dispatcher signals (`NODERED_DISCOVERY`, `NODERED_CONFIG_UPDATE`) manage entity creation, updates, and removal.
+  - Node-RED communicates with Home Assistant only via websocket commands (`websocket.py`, `sentence.py`).
+  - Discovery is a direct registry in `hass.data[DOMAIN_DATA]` (no dispatcher signals), managed by `discovery.py`:
+    - `nodered/discovery` → `async_discover`. Entities are keyed by `discovery_hash` (`nodered-{server_id}-{node_id}`, also the `unique_id`). The first message creates the entity through the platform's registered callback and records the key in `ALREADY_DISCOVERED`; later messages call `entity.handle_discovery_update` (config/device updates, `remove`, or `remove: "change_entity_type"`).
+    - Entities register themselves on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` find them with `async_get_entity`.
+    - A removed entity (including an aborted add) forgets its discovery key so a later discovery recreates it.
+  - The contrib version announced via `nodered/version` is stored per connection (`hass.data[CONTRIB_VERSION_DATA]`, keyed by `id(connection)`, cleared on disconnect). Use the `utils.contrib_*` helpers to gate behaviour on contrib features (e.g. legacy availability for connections that never announced).
 
 - **Entity Implementation:**
-  - All entities inherit from `NodeRedEntity`, which handles lifecycle management, dispatcher subscriptions, and state syncing.
-  - Bidirectional entities (e.g., `button`, `switch`) use `_bidirectional = True` to enable HA-to-Node-RED communication.
+  - `NodeRedEntity`: base for read-only entities (sensor, binary_sensor). State updates run inside `_undo_on_error`, which restores every attribute listed in `update_attrs` if `validate_state()` raises.
+  - `NodeRedBidirectionalEntity` (button, switch): keeps the discovering connection and message id, sends events to Node-RED with `send_event`, and goes unavailable when that subscription closes.
+  - `NodeRedInputEntity` (number, select, text, time): values can be set from Node-RED or Home Assistant, like HA input helpers. Subclasses implement `async_get_restored_value` and `default_value` (optionally `accept_value`, `value_from_node_red`, `value_to_node_red`). A value version saved in restore data decides which side's value is newer; HA-side changes send `value_change` events and missing values are pushed with `entity_sync`.
 
 ## Developer Workflows
 
@@ -40,7 +44,8 @@
     - Use `await hass.async_block_till_done()` to ensure async operations complete
     - Example: Instead of monkeypatching and calling cleanup functions directly, set up the integration, perform actions through the API, then unload and verify cleanup happened
   - **Avoid inline imports in tests.** Prefer module-level imports at the top of test files; inline imports inside test functions can hide issues from linters, introduce unintended side effects, and make tests harder to read. If a lazy import is required, add a short comment explaining why.
-  - **Keep imports at top level in production code.** Prefer module-level imports at the top of Python files for runtime code to avoid obscuring dependency relationships and surprising side-effects; use type-checking blocks (`if TYPE_CHECKING:`) for imports needed only for typing where necessary. - **Prefer `FakeConnection.sent_history` for multi-message assertions.** When a test needs to assert multiple messages or message ordering, assert on `fake_connection.sent_history` (e.g., `sent_history[-2:]`), and use `fake_connection.reset()` in setup when needed. Also rely on the deep-copy guarantee so tests are safe from later mutations to the original message objects.
+  - **Keep imports at top level in production code.** Prefer module-level imports at the top of Python files for runtime code to avoid obscuring dependency relationships and surprising side-effects; use type-checking blocks (`if TYPE_CHECKING:`) for imports needed only for typing where necessary.
+  - **Prefer `FakeConnection.sent_history` for multi-message assertions.** When a test needs to assert multiple messages or message ordering, assert on `fake_connection.sent_history` (e.g., `sent_history[-2:]`), and use `fake_connection.reset()` in setup when needed. Also rely on the deep-copy guarantee so tests are safe from later mutations to the original message objects.
 
   ## Typing & Type Hints 🔧
 
@@ -70,7 +75,7 @@
 
 - **Entity Discovery:**
 
-  - Use consistent discovery signatures (`config`, `connection`) in `async_setup_entry`.
+  - Platforms set up discovery with `async_setup_discovery(hass, config_entry, EntityClass, async_add_entities)`; entity constructors take `(hass, config, connection)`.
   - Update `SUPPORTED_COMPONENTS` in `discovery.py` when adding new platforms.
 
 - **Websocket Commands:**
@@ -79,7 +84,7 @@
   - Ensure structured responses (`result_message`, `error_message`).
 
 - **Dynamic Configuration:**
-  - Use `NODERED_CONFIG_UPDATE` for non-disruptive updates (e.g., name, icon).
+  - Non-disruptive updates (e.g., name, icon) arrive via `nodered/entity/update_config` and are applied in `update_config`.
   - Sync device registry via `NodeRedEntity.update_discovery_device_info`.
 
 ## Key Files and Directories
@@ -96,9 +101,10 @@
 
 ## Extending the Integration
 
-- Follow existing patterns in `NodeRedEntity` for new entity types.
-- Ensure dispatcher registrations return removal callbacks for cleanup.
-- Maintain compatibility with Home Assistant versions by using conditional imports (e.g., `sentence.py`).
+- Subclass the right base (`NodeRedEntity`, `NodeRedBidirectionalEntity` or `NodeRedInputEntity`) for new entity types.
+- When a subclass adds `_attr_*` fields that an update can change, extend `update_attrs` (e.g. `update_attrs = (*NodeRedInputEntity.update_attrs, "_attr_native_value")`) so rejected updates are rolled back.
+- Registrations (`async_register_platform`, `async_register_entity`) return removal callbacks; hand them to `async_on_unload` / `async_on_remove` for cleanup.
+- Maintain compatibility with Home Assistant versions by using conditional imports (e.g., `binary_sensor.py`, `sentence.py`).
 - When creating a new entity subclass, set the `component` class attribute to the Home Assistant
   component constant (for example `CONF_SENSOR`, `CONF_SWITCH`). The repository enforces at runtime
   that subclasses define `component` and will raise a `TypeError` if it is missing — this helps
