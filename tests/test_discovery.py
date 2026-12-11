@@ -8,7 +8,10 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     mock_restore_cache_with_extra_data,
 )
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant_custom_component.typing import (
+    MockHAClientWebSocket,
+    WebSocketGenerator,
+)
 import voluptuous as vol
 
 from custom_components.nodered.const import (
@@ -34,6 +37,7 @@ from tests.helpers import FakeConnection
 
 SENSOR_MSG = {CONF_COMPONENT: CONF_SENSOR, CONF_SERVER_ID: "srv", CONF_NODE_ID: "node"}
 SENSOR_HASH = "nodered-srv-node"
+ENTITY_LOGGER = "custom_components.nodered.entity"
 
 
 def _fake_entity(unique_id: str) -> MagicMock:
@@ -292,3 +296,157 @@ async def test_node_is_forgotten_when_add_is_aborted(hass: HomeAssistant) -> Non
 
     assert async_get_entity(hass, "s1", "n1") is None
     assert "nodered-s1-n1" not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+
+
+def _switch_discovery(msg_id: int, config: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": msg_id,
+        "type": "nodered/discovery",
+        "component": "switch",
+        "server_id": "s1",
+        "node_id": "n1",
+        "state": True,
+        "config": {"name": "Friendly", **config},
+    }
+
+
+def _entity_id_warnings(
+    caplog: pytest.LogCaptureFixture,
+) -> list[tuple[str, str]]:
+    """Return (got, requested) for each entity_id collision warning."""
+    return [
+        (record.args[1], record.args[2])  # type: ignore[index]
+        for record in caplog.records
+        if record.name == ENTITY_LOGGER and record.levelname == "WARNING"
+    ]
+
+
+async def _discover_switch(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config: dict[str, Any],
+) -> MockHAClientWebSocket:
+    """Discover switch s1/n1 with the config and return the client (next id 2)."""
+    await _setup_entry(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json(_switch_discovery(1, config))
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    return client
+
+
+@pytest.mark.parametrize(
+    ("config", "entity_id"),
+    [
+        pytest.param({"object_id": "foo"}, "switch.foo", id="object_id"),
+        pytest.param({"object_id": "Foo Bar"}, "switch.foo_bar", id="slugified"),
+        pytest.param({}, "switch.friendly", id="missing"),
+        pytest.param({"object_id": ""}, "switch.friendly", id="empty"),
+        pytest.param({"object_id": "  "}, "switch.friendly", id="blank"),
+    ],
+)
+async def test_object_id_suggests_entity_id(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config: dict[str, Any],
+    entity_id: str,
+) -> None:
+    """A new entity uses the slugified object_id, else the name, as entity_id."""
+    await _discover_switch(hass, hass_ws_client, config)
+
+    assert hass.states.get(entity_id) is not None
+    assert (
+        er.async_get(hass).async_get_entity_id("switch", DOMAIN, "nodered-s1-n1")
+        == entity_id
+    )
+
+
+async def test_object_id_collision_with_state_is_suffixed_and_warns(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A taken entity_id gets HA's _2 suffix and a warning is logged."""
+    hass.states.async_set("switch.foo", "on")
+
+    await _discover_switch(hass, hass_ws_client, {"object_id": "foo"})
+
+    assert hass.states.get("switch.foo_2") is not None
+    assert _entity_id_warnings(caplog) == [("switch.foo_2", "switch.foo")]
+
+
+async def test_object_id_collision_with_registry_is_suffixed_and_warns(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An entity_id held only in the registry also gets the suffix and warning."""
+    er.async_get(hass).async_get_or_create(
+        "switch", "other", "other-id", suggested_object_id="foo"
+    )
+
+    await _discover_switch(hass, hass_ws_client, {"object_id": "foo"})
+
+    assert hass.states.get("switch.foo_2") is not None
+    assert _entity_id_warnings(caplog) == [("switch.foo_2", "switch.foo")]
+
+
+async def test_object_id_ignored_for_registered_entity(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An already registered entity keeps its entity_id, without a warning."""
+    er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, "nodered-s1-n1", suggested_object_id="legacy"
+    )
+
+    await _discover_switch(hass, hass_ws_client, {"object_id": "foo"})
+
+    assert hass.states.get("switch.legacy") is not None
+    assert hass.states.get("switch.foo") is None
+    assert _entity_id_warnings(caplog) == []
+
+
+async def test_object_id_ignored_on_runtime_updates(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Rediscovery and update_config never change the entity_id."""
+    client = await _discover_switch(hass, hass_ws_client, {"object_id": "foo"})
+
+    await client.send_json(_switch_discovery(2, {"object_id": "bar"}))
+    assert (await client.receive_json())["success"]
+    await client.send_json(
+        {
+            "id": 3,
+            "type": "nodered/entity/update_config",
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"object_id": "baz"},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    assert hass.states.get("switch.foo") is not None
+    assert hass.states.get("switch.bar") is None
+    assert hass.states.get("switch.baz") is None
+
+
+async def test_object_id_after_remove_does_not_warn_when_not_taken(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """HA restoring a removed entity's old entity_id is not a collision."""
+    client = await _discover_switch(hass, hass_ws_client, {"object_id": "foo"})
+    await client.send_json({**_switch_discovery(2, {}), "remove": True})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.foo") is None
+
+    await client.send_json(_switch_discovery(3, {"object_id": "bar"}))
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    assert _entity_id_warnings(caplog) == []
