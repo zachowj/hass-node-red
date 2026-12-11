@@ -47,3 +47,17 @@ Adding a platform: add the module, the `CONF_*` constant, add it to `SUPPORTED_C
 - Type-hint public APIs and tests (`-> None` on `__init__`, built-in generics, `collections.abc.Callable`). Google-style docstrings (ruff `D` rules enforced; relaxed for `tests/**`).
 - Tests use `pytest-homeassistant-custom-component` (`asyncio_mode = auto`). Prefer realistic integration tests: `MockConfigEntry` + `hass.config_entries.async_setup`, drive behaviour through websocket commands (`hass_ws_client`) rather than calling internals or hand-editing `hass.data`, and `await hass.async_block_till_done()`.
 - `tests/helpers.py` `FakeConnection` (fixture `fake_connection`) stands in for an `ActiveConnection`; assert multiple/ordered messages via `fake_connection.sent_history` (deep-copied), `reset()` between phases.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `zachowj/hass-node-red` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default roles, with `triage` for needs-triage and `waiting-for-response` for needs-info. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
