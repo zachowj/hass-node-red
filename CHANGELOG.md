@@ -16,6 +16,33 @@
 
 **Full Changelog**: https://github.com/zachowj/hass-node-red/compare/v1.1.2...v1.1.3
 
+## [5.2.0](https://github.com/zachowj/hass-node-red/compare/v5.1.0...v5.2.0) (2026-12-12)
+
+
+### Features
+
+* suggest entity_id from config object_id ([#458](https://github.com/zachowj/hass-node-red/issues/458)) ([55e35e9](https://github.com/zachowj/hass-node-red/commit/55e35e938248b74ed2d0613ec01b5009cfbf7279)), closes [#340](https://github.com/zachowj/hass-node-red/issues/340)
+
+
+### Documentation
+
+* add agent skills configuration ([e242bbc](https://github.com/zachowj/hass-node-red/commit/e242bbc4402f6dd87ef67e39bb322563618356d3))
+* add CLAUDE.md and update copilot instructions ([577e224](https://github.com/zachowj/hass-node-red/commit/577e2243f98e9b9596b7795f87bafa104a1983d1))
+
+
+### Continuous Integration
+
+* add issues to the project board automatically ([#455](https://github.com/zachowj/hass-node-red/issues/455)) ([a3d5051](https://github.com/zachowj/hass-node-red/commit/a3d5051df200f5fd103023495bd92222217eecaf))
+* fix GitHub Actions warnings ([#459](https://github.com/zachowj/hass-node-red/issues/459)) ([712e993](https://github.com/zachowj/hass-node-red/commit/712e9933cbc9f0b4ba7e07944433bf4d15091703))
+* label new issues for triage and put them in the Triage column ([#457](https://github.com/zachowj/hass-node-red/issues/457)) ([b073418](https://github.com/zachowj/hass-node-red/commit/b073418d8aae06bea29e1abeb8993a05b711017f))
+* remove project board weekly report skip condition ([#460](https://github.com/zachowj/hass-node-red/issues/460)) ([5450e84](https://github.com/zachowj/hass-node-red/commit/5450e84ea9bce0bea79781c3494bc05e87fd66c9))
+
+
+### Miscellaneous Chores
+
+* **deps:** update astral-sh/setup-uv action to v10.4.2 ([#452](https://github.com/zachowj/hass-node-red/issues/452)) ([3469811](https://github.com/zachowj/hass-node-red/commit/346981141f3566099019f4ce56a5b8ebc3cf4232))
+* **devcontainer:** add devcontainer lock file ([ef27857](https://github.com/zachowj/hass-node-red/commit/ef27857a771c4d0218e68d63ab28f72a292e3fcf))
+
 ## [5.1.0](https://github.com/zachowj/hass-node-red/compare/v5.0.0...v5.1.0) (2026-12-01)
 
 
