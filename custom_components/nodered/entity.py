@@ -26,9 +26,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity import Entity, async_generate_entity_id
 from homeassistant.helpers.entity_registry import async_get
 from homeassistant.helpers.restore_state import ExtraStoredData
+from homeassistant.util import slugify
 
 from .const import (
     CONF_ATTRIBUTES,
@@ -38,6 +39,7 @@ from .const import (
     CONF_ENTITY_PICTURE,
     CONF_NAME,
     CONF_NODE_ID,
+    CONF_OBJECT_ID,
     CONF_OPTIONS,
     CONF_PAYLOAD,
     CONF_REMOVE,
@@ -117,6 +119,7 @@ class NodeRedEntity(Entity):
             self._attr_device_info = None
 
         self.update_discovery_config(config)
+        self._request_entity_id_from_object_id(config)
         self.update_entity_state_attributes(config)
         # Also runs when adding the entity is aborted
         self.async_on_remove(lambda: async_forget_discovery(hass, self.unique_id))
@@ -296,8 +299,52 @@ class NodeRedEntity(Entity):
         if entity_id is not None:
             entity_registry.async_update_entity(entity_id, device_id=device.id)
 
+    def _request_entity_id_from_object_id(self, config: dict[str, Any]) -> None:
+        """Ask Home Assistant for an entity_id based on the config's object_id.
+
+        Home Assistant only uses the request when the unique_id isn't
+        registered yet, so it never renames an existing entity. Sets
+        `_requested_entity_id` when a request was made.
+        """
+        self._requested_entity_id = None
+        object_id = config.get(CONF_CONFIG, {}).get(CONF_OBJECT_ID)
+        if not isinstance(object_id, str) or not object_id.strip():
+            return
+        if async_get(self.hass).async_get_entity_id(
+            self.component, DOMAIN, self.unique_id
+        ):
+            return
+        entity_id_format = f"{self.component}.{{}}"
+        slug = slugify(object_id)
+        self._requested_entity_id = entity_id_format.format(slug)
+        self.entity_id = async_generate_entity_id(
+            entity_id_format, slug, hass=self.hass
+        )
+
+    def _is_entity_id_taken(self, entity_id: str) -> bool:
+        """Return whether another entity holds the entity_id."""
+        return (
+            self.hass.states.get(entity_id) is not None
+            or async_get(self.hass).async_get(entity_id) is not None
+        )
+
     async def async_added_to_hass(self) -> None:
         """Start receiving Node-RED messages when added to Home Assistant."""
+        requested = self._requested_entity_id
+        # Checked after adding, as the registry can also add a suffix. Home
+        # Assistant may also restore the ID of a removed entity, which isn't
+        # a collision.
+        if (
+            requested
+            and self.entity_id != requested
+            and self._is_entity_id_taken(requested)
+        ):
+            _LOGGER.warning(
+                "Node %s: requested entity_id is taken, got %s instead of %s",
+                self._node_id,
+                self.entity_id,
+                requested,
+            )
         self.async_on_remove(async_register_entity(self.hass, self))
 
 
