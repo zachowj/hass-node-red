@@ -5,6 +5,9 @@
     "conversation",
     "mqtt"
   ],
+  "categories": [
+    "other_ecosystems"
+  ],
   "codeowners": [
     "@zachowj"
   ],
