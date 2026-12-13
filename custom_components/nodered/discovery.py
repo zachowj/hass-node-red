@@ -45,7 +45,6 @@ SUPPORTED_COMPONENTS = [
 _LOGGER = logging.getLogger(__name__)
 
 ALREADY_DISCOVERED = "already_discovered"
-CHANGE_ENTITY_TYPE = "change_entity_type"
 PLATFORMS_LOADED = "platforms_loaded"
 DISCOVERY_PLATFORMS = "discovery_platforms"
 ENTITIES = "entities"
@@ -130,7 +129,7 @@ def async_discover(
     unique_id = discovery_hash(server_id, node_id)
 
     if unique_id in discovered:
-        log_text = "Removing" if CONF_REMOVE in msg else "Updating"
+        log_text = "Removing" if msg.get(CONF_REMOVE) else "Updating"
         _LOGGER.info("%s %s %s %s", log_text, component, server_id, node_id)
 
         if (entity := async_get_entity(hass, server_id, node_id)) is None:

@@ -53,8 +53,6 @@ from .const import (
     HA_MAX_STATE_LENGTH,
 )
 from .discovery import (
-    CHANGE_ENTITY_TYPE,
-    async_discover,
     async_forget_discovery,
     async_register_entity,
     async_register_platform,
@@ -200,21 +198,8 @@ class NodeRedEntity(Entity):
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
         """Update entity config/state based on discovery message."""
-        if CONF_REMOVE in msg:
-            if msg[CONF_REMOVE] == CHANGE_ENTITY_TYPE:
-
-                @callback
-                def recreate_entity() -> None:
-                    del msg[CONF_REMOVE]
-                    async_discover(self.hass, msg, connection)
-
-                self.async_on_remove(recreate_entity)
-                # Schedule entity removal; recreation will happen when the on_remove
-                # callback runs and re-dispatches discovery for the new entity
-                self.hass.async_create_task(self._async_remove_from_hass())
-            else:
-                self.hass.async_create_task(self._async_remove_from_hass())
-
+        if msg.get(CONF_REMOVE):
+            self.hass.async_create_task(self._async_remove_from_hass())
             return
 
         self.update_discovery_device_info(msg)
@@ -401,7 +386,7 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         The old connection may close after the re-discovery, as when Home
         Assistant notices a dropped connection only after Node-RED reconnects.
         """
-        if CONF_REMOVE not in msg and CONF_ID in msg:
+        if not msg.get(CONF_REMOVE) and CONF_ID in msg:
             self._unsubscribe_lost_connection()
             self._attr_available = msg.get(CONF_AVAILABLE, True)
             self._message_id = msg[CONF_ID]
@@ -660,7 +645,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         if CONF_ID in msg:
             self._pending_echoes = None
         super().handle_discovery_update(msg, connection)
-        if CONF_REMOVE not in msg and CONF_STATE in msg and CONF_VERSION in msg:
+        if not msg.get(CONF_REMOVE) and CONF_STATE in msg and CONF_VERSION in msg:
             self._sync_rediscovered_value(msg[CONF_STATE], msg[CONF_VERSION])
 
     @callback
