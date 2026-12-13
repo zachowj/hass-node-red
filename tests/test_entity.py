@@ -178,6 +178,20 @@ def test_handle_discovery_update_remove_schedules_removal(hass: HomeAssistant) -
     tasks[0].close()
 
 
+def test_handle_discovery_update_remove_false_updates(hass: HomeAssistant) -> None:
+    ent = DummyEntity(hass, {"server_id": "s", "node_id": "n3", "config": {}})
+    tasks: list[Any] = []
+    hass.async_create_task = tasks.append  # type: ignore[attr-defined]
+    written: list[bool] = []
+    ent.async_write_ha_state = lambda: written.append(True)  # type: ignore[method-assign]
+
+    ent.handle_discovery_update({CONF_REMOVE: False}, None)  # type: ignore[arg-type]
+
+    # remove: false is a normal update, not a removal
+    assert not tasks
+    assert written == [True]
+
+
 @pytest.mark.asyncio
 async def test_async_remove_from_hass_removes_registry_entry(
     hass: HomeAssistant,
