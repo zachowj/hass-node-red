@@ -45,7 +45,6 @@ SUPPORTED_COMPONENTS = [
 _LOGGER = logging.getLogger(__name__)
 
 ALREADY_DISCOVERED = "already_discovered"
-CHANGE_ENTITY_TYPE = "change_entity_type"
 PLATFORMS_LOADED = "platforms_loaded"
 DISCOVERY_PLATFORMS = "discovery_platforms"
 ENTITIES = "entities"

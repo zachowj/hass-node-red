@@ -53,8 +53,6 @@ from .const import (
     HA_MAX_STATE_LENGTH,
 )
 from .discovery import (
-    CHANGE_ENTITY_TYPE,
-    async_discover,
     async_forget_discovery,
     async_register_entity,
     async_register_platform,
@@ -201,20 +199,7 @@ class NodeRedEntity(Entity):
     ) -> None:
         """Update entity config/state based on discovery message."""
         if CONF_REMOVE in msg:
-            if msg[CONF_REMOVE] == CHANGE_ENTITY_TYPE:
-
-                @callback
-                def recreate_entity() -> None:
-                    del msg[CONF_REMOVE]
-                    async_discover(self.hass, msg, connection)
-
-                self.async_on_remove(recreate_entity)
-                # Schedule entity removal; recreation will happen when the on_remove
-                # callback runs and re-dispatches discovery for the new entity
-                self.hass.async_create_task(self._async_remove_from_hass())
-            else:
-                self.hass.async_create_task(self._async_remove_from_hass())
-
+            self.hass.async_create_task(self._async_remove_from_hass())
             return
 
         self.update_discovery_device_info(msg)

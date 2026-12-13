@@ -26,7 +26,6 @@ from custom_components.nodered.const import (
 )
 from custom_components.nodered.discovery import (
     ALREADY_DISCOVERED,
-    CHANGE_ENTITY_TYPE,
     async_discover,
     async_get_entity,
     async_register_entity,
@@ -163,40 +162,6 @@ def test_handle_lost_connection_marks_unavailable(
 
     assert ent._attr_available is False
     assert written == [True]
-
-
-@patch("custom_components.nodered.entity.async_discover")
-def test_handle_discovery_update_recreate_entity(
-    mock_discover: MagicMock,
-    hass: HomeAssistant,
-    fake_connection: FakeConnection,
-) -> None:
-    ent = DummyEntity(hass, {"server_id": "s", "node_id": "n1", "config": {}})
-    # give the entity an id so hass.state removal won't error during teardown
-    ent.entity_id = f"sensor.nodered_{ent._node_id}"
-    captured: dict[str, Any] = {}
-
-    # Capture the callback passed to async_on_remove
-    def fake_async_on_remove(cb: Any) -> None:
-        captured["cb"] = cb
-
-    ent.async_on_remove = fake_async_on_remove  # type: ignore[attr-defined]
-    tasks: list[Any] = []
-    hass.async_create_task = tasks.append  # type: ignore[attr-defined]
-
-    msg = {CONF_REMOVE: CHANGE_ENTITY_TYPE, CONF_COMPONENT: "switch", CONF_ID: "mid"}
-    ent.handle_discovery_update(msg, fake_connection)
-
-    # async_on_remove should have been called with a recreate callback
-    assert "cb" in captured
-    assert callable(captured["cb"])
-    # A task scheduling the entity removal should have been created
-    assert tasks
-    assert hasattr(tasks[0], "__await__")
-    tasks[0].close()
-    # discovery not run yet — recreate_entity will run when the
-    # on_remove callback is invoked
-    mock_discover.assert_not_called()
 
 
 def test_handle_discovery_update_remove_schedules_removal(hass: HomeAssistant) -> None:
