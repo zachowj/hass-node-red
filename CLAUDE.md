@@ -56,7 +56,7 @@ GitHub Issues on `zachowj/hass-node-red` via the `gh` CLI. See `docs/agents/issu
 
 ### Triage labels
 
-Default roles, with `triage` for needs-triage and `waiting-for-response` for needs-info. See `docs/agents/triage-labels.md`.
+Default roles, with `waiting-for-response` for needs-info. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
