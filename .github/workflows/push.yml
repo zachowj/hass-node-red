@@ -39,6 +39,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload ${{ steps.release.outputs.tag_name }} ${{ github.workspace }}/custom_components/nodered/nodered.zip
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      release_tag: ${{ steps.release.outputs.tag_name }}
+
+  announce-release:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created }}
+    uses: zachowj/node-red-contrib-home-assistant-websocket/.github/workflows/discord-release.yml@main
+    with:
+      tag: ${{ needs.release-please.outputs.release_tag }}
+      name: Node-RED Companion
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
 
   tests:
     uses: ./.github/workflows/run_tests.yml
