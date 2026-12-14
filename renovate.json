@@ -3,7 +3,7 @@
   "extends": ["config:recommended"],
   "dependencyDashboard": false,
   "constraints": {
-    "python": "<3.15"
+    "python": "<3.16"
   },
   "schedule": ["* * * * 1"],
   "pre-commit": {
