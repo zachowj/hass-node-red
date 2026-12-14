@@ -11,6 +11,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **New issues and triage**: only issues filed through an issue template get `needs-triage` automatically. When creating one with `gh` that still needs a maintainer's evaluation, pass `--label needs-triage`.
 
 The repo is `zachowj/hass-node-red` (the `origin` remote). This clone also has a `Swamp-Ig` fork remote, so pass `--repo zachowj/hass-node-red` (or rely on `gh repo set-default zachowj/hass-node-red`) rather than letting `gh` guess.
 
