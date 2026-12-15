@@ -16,6 +16,25 @@
 
 **Full Changelog**: https://github.com/zachowj/hass-node-red/compare/v1.1.2...v1.1.3
 
+## [5.2.1](https://github.com/zachowj/hass-node-red/compare/v5.2.0...v5.2.1) (2026-12-14)
+
+
+### Code Refactoring
+
+* remove unreachable change_entity_type discovery path ([#461](https://github.com/zachowj/hass-node-red/issues/461)) ([77ff769](https://github.com/zachowj/hass-node-red/commit/77ff76903fc600eeb7f51cc0daa906425954c36a))
+
+
+### Continuous Integration
+
+* label bug reports needs-triage and drop project board sync ([#466](https://github.com/zachowj/hass-node-red/issues/466)) ([10300c4](https://github.com/zachowj/hass-node-red/commit/10300c4b141dad2e85fbd47bf020ddd69eff805f))
+
+
+### Miscellaneous Chores
+
+* **deps:** update actions/cache action to v6 ([#467](https://github.com/zachowj/hass-node-red/issues/467)) ([8446b8c](https://github.com/zachowj/hass-node-red/commit/8446b8cea2e6e670c36ecca776f2447e3f78a1be))
+* **deps:** update pre-commit hook astral-sh/ruff-pre-commit to v0.17.7 ([#464](https://github.com/zachowj/hass-node-red/issues/464)) ([ce78aa6](https://github.com/zachowj/hass-node-red/commit/ce78aa6c968fbf4a62822112566e7d1c3dd11d89))
+* **deps:** update python tool constraint to v3.15.3 ([#465](https://github.com/zachowj/hass-node-red/issues/465)) ([fad67c7](https://github.com/zachowj/hass-node-red/commit/fad67c7ae82fecfbf31e75ba430b309df8af621b))
+
 ## [5.2.0](https://github.com/zachowj/hass-node-red/compare/v5.1.0...v5.2.0) (2026-12-12)
 
 
