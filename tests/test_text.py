@@ -9,7 +9,7 @@ from custom_components.nodered import text
 from custom_components.nodered.const import CONF_CONFIG, HA_MAX_STATE_LENGTH
 from custom_components.nodered.text import NodeRedText
 from homeassistant.components.text import TextExtraStoredData, TextMode
-from homeassistant.const import CONF_ID
+from homeassistant.const import CONF_ICON, CONF_ID
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -104,7 +104,7 @@ def test_update_discovery_config_applies_defaults(
     node: NodeRedText = NodeRedText(hass, config, fake_connection)
     node.update_discovery_config({CONF_CONFIG: {}})
 
-    assert node._attr_icon == text.TEXT_ICON
+    assert node._attr_icon is None
     assert node._attr_native_min == text.DEFAULT_MIN_LENGTH
     assert node._attr_native_max == text.DEFAULT_MAX_LENGTH
     assert node._attr_pattern is None
@@ -121,7 +121,7 @@ def test_update_discovery_config_applies_custom_values(
         "server_id": "s1",
         "node_id": "n1",
         "config": {
-            text.CONF_ICON: "mdi:test-icon",
+            CONF_ICON: "mdi:test-icon",
             text.CONF_MIN_LENGTH: 5,
             text.CONF_MAX_LENGTH: 50,
             text.CONF_PATTERN: r"^\w+$",

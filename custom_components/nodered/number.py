@@ -12,11 +12,11 @@ from homeassistant.components.number.const import (
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_UNIT_OF_MEASUREMENT
+from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_NUMBER, NUMBER_ICON
+from .const import CONF_CONFIG, CONF_NUMBER
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,8 +59,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
     ) -> None:
         """Initialize the number."""
         super().__init__(hass, config, connection)
-
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
 
         self._attr_native_min_value = self._config.get(
             CONF_MIN_VALUE, DEFAULT_MIN_VALUE
@@ -142,7 +140,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         """Update the entity config."""
         super().update_discovery_config(msg)
 
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
         self._attr_native_min_value = self._config.get(
             CONF_MIN_VALUE, DEFAULT_MIN_VALUE
         )

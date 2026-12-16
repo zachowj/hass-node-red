@@ -8,13 +8,13 @@ import voluptuous as vol
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_STATE
+from homeassistant.const import CONF_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_CONFIG, CONF_TIME, TIME_ICON
+from .const import CONF_TIME
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 
@@ -70,9 +70,3 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity, RestoreEntity):
     def value_from_node_red(self, state: Any) -> time:
         """Parse the state as a time."""
         return _convert_string_to_time(state)
-
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(msg)
-
-        self._attr_icon = msg[CONF_CONFIG].get(CONF_ICON, TIME_ICON)
