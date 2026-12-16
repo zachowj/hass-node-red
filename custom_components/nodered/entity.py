@@ -215,11 +215,16 @@ class NodeRedEntity(Entity):
             return EntityCategory.DIAGNOSTIC
         return None
 
+    @property
+    def _default_name(self) -> str:
+        """Return the name to use when Node-RED doesn't set one."""
+        return f"{DOMAIN} {self._node_id}"
+
     def update_discovery_config(self, msg: dict[str, Any]) -> None:
         """Apply discovery config fields to the entity attributes."""
         self._config = msg[CONF_CONFIG]
         self._attr_icon = self._config.get(CONF_ICON)
-        self._attr_name = self._config.get(CONF_NAME, f"{DOMAIN} {self._node_id}")
+        self._attr_name = self._config.get(CONF_NAME, self._default_name)
         self._attr_device_class = self._config.get(CONF_DEVICE_CLASS)
         self._attr_entity_category = self.entity_category_mapper(
             self._config.get(CONF_ENTITY_CATEGORY)
@@ -228,15 +233,23 @@ class NodeRedEntity(Entity):
         self._attr_unit_of_measurement = self._config.get(CONF_UNIT_OF_MEASUREMENT)
 
     def update_config(self, msg: dict[str, Any]) -> None:
-        """Apply runtime config updates to the entity."""
+        """Apply runtime config updates to the entity.
+
+        A null setting goes back to its default, as if discovery had left it
+        out. Other empty values are ignored.
+        """
         config = msg.get(CONF_CONFIG, {})
 
-        if config.get(CONF_NAME):
-            self._attr_name = config.get(CONF_NAME)
-        if config.get(CONF_ICON):
-            self._attr_icon = config.get(CONF_ICON)
-        if config.get(CONF_ENTITY_PICTURE):
-            self._attr_entity_picture = config.get(CONF_ENTITY_PICTURE)
+        for key, default in (
+            (CONF_NAME, self._default_name),
+            (CONF_ICON, None),
+            (CONF_ENTITY_PICTURE, None),
+        ):
+            value = config.get(key, "")
+            if value is None:
+                setattr(self, f"_attr_{key}", default)
+            elif value:
+                setattr(self, f"_attr_{key}", value)
         if config.get(CONF_OPTIONS):
             self._attr_options = config.get(CONF_OPTIONS)
 

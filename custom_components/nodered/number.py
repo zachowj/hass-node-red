@@ -110,20 +110,24 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         return self.native_min_value
 
     def update_config(self, msg: dict[str, Any]) -> None:
-        """Update entity config."""
+        """Update entity config. A null setting goes back to its default."""
         super().update_config(msg)
         config = msg.get(CONF_CONFIG, {})
 
-        if (min_value := config.get(CONF_MIN_VALUE)) is not None:
-            self._attr_native_min_value = min_value
-        if (max_value := config.get(CONF_MAX_VALUE)) is not None:
-            self._attr_native_max_value = max_value
-        if (step_value := config.get(CONF_STEP_VALUE)) is not None:
-            self._attr_native_step = step_value
-        if (mode := config.get(CONF_MODE)) is not None:
-            self._attr_mode = mode
-        if (unit := config.get(CONF_UNIT_OF_MEASUREMENT)) is not None:
-            self._attr_native_unit_of_measurement = unit
+        for key, attr, default in (
+            (CONF_MIN_VALUE, "_attr_native_min_value", DEFAULT_MIN_VALUE),
+            (CONF_MAX_VALUE, "_attr_native_max_value", DEFAULT_MAX_VALUE),
+            (CONF_STEP_VALUE, "_attr_native_step", DEFAULT_STEP),
+            (CONF_MODE, "_attr_mode", NumberMode.AUTO),
+            (
+                CONF_UNIT_OF_MEASUREMENT,
+                "_attr_native_unit_of_measurement",
+                None,
+            ),
+        ):
+            if key in config:
+                value = config[key]
+                setattr(self, attr, default if value is None else value)
         self._clamp_value_and_notify()
 
     @callback
