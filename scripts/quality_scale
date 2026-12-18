@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+docker run --rm \
+    -v "$PWD:/github/workspace:ro" \
+    -w /usr/src/homeassistant \
+    -e PYTHONPATH=/usr/src/homeassistant \
+    --entrypoint python3 \
+    ghcr.io/home-assistant/hassfest \
+    /github/workspace/scripts/quality_scale.py \
+    /github/workspace/custom_components/nodered

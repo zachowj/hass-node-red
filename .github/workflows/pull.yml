@@ -19,6 +19,9 @@ jobs:
       - name: Hassfest validation
         uses: "home-assistant/actions/hassfest@master"
 
+      - name: Quality scale validation
+        run: scripts/quality_scale
+
   style:
     runs-on: ubuntu-latest
     name: Check style formatting

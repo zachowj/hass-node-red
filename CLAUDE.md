@@ -15,6 +15,7 @@ A uv-managed `.venv` (Python 3.14) is used; activate it or prefix with `.venv/bi
 - Single test: `pytest tests/test_init.py -k test_setup_unload_and_reload_entry`
 - Coverage for the integration: `pytest --cov=custom_components.nodered --cov-report term-missing tests`
 - Lint/format (ruff check --fix + ruff format, via pre-commit): `scripts/lint`
+- Check `quality_scale.yaml` against core's hassfest rules (needs Docker): `scripts/quality_scale`
 - Run a dev HA instance with the integration loaded (config in `./config`): `scripts/dev`
 - Switch installed HA version for testing: `scripts/version [stable|beta|dev|list|<x.y.z>]`
 

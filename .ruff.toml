@@ -245,6 +245,8 @@ split-on-trailing-comma = false
 
 [lint.per-file-ignores]
 
+"scripts/**" = ["INP001", "T201"]
+
 # Temporary
 "tests/**" = ["PTH", "SLF001", "D102", "D103", "D107", "TID251"]
 
