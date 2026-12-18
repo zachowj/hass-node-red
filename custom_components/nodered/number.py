@@ -127,7 +127,10 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         ):
             if key in config:
                 value = config[key]
-                setattr(self, attr, default if value is None else value)
+                if value is None:
+                    setattr(self, attr, default)
+                elif value != "":  # not a truthiness check, 0 is a valid limit
+                    setattr(self, attr, value)
         self._clamp_value_and_notify()
 
     @callback

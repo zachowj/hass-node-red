@@ -548,3 +548,50 @@ async def test_update_config_null_goes_back_to_default(
     assert attributes["friendly_name"] == "nodered n1"
     assert "entity_picture" not in attributes
     assert {key: attributes.get(key) for key in defaults} == defaults
+
+
+async def test_update_config_empty_number_settings_are_ignored(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """An empty string in update_config leaves a number setting unchanged."""
+    config_entry = MockConfigEntry(domain=DOMAIN, data={})
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    node = {"server_id": "s1", "node_id": "n1"}
+    settings = {
+        "min_value": -5,
+        "max_value": 5,
+        "step_value": 2,
+        "mode": "box",
+        "unit_of_measurement": "%",
+    }
+
+    async def send(msg: dict[str, Any]) -> None:
+        await client.send_json(msg | node)
+        # Input entities also send events
+        while (reply := await client.receive_json())["type"] != "result":
+            pass
+        assert reply["success"]
+        await hass.async_block_till_done()
+
+    await send(
+        {"id": 1, "type": "nodered/discovery", "component": "number", "config": {}}
+    )
+    await send({"id": 2, "type": "nodered/entity/update_config", "config": settings})
+    await send(
+        {
+            "id": 3,
+            "type": "nodered/entity/update_config",
+            "config": dict.fromkeys(settings, ""),
+        }
+    )
+
+    state = hass.states.get("number.nodered_n1")
+    assert state is not None
+    assert {
+        key: state.attributes.get(key)
+        for key in ("min", "max", "step", "mode", "unit_of_measurement")
+    } == {"min": -5, "max": 5, "step": 2, "mode": "box", "unit_of_measurement": "%"}
