@@ -8,7 +8,7 @@ from custom_components.nodered import select
 from custom_components.nodered.const import DOMAIN
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.select import NodeRedSelect
-from homeassistant.const import CONF_ID
+from homeassistant.const import CONF_ICON, CONF_ID
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -45,7 +45,7 @@ def test_update_discovery_config_sets_icon_and_options(
 
     discovery = {
         select.CONF_CONFIG: {
-            select.CONF_ICON: "mdi:test-icon",
+            CONF_ICON: "mdi:test-icon",
             select.CONF_OPTIONS: ["a", "b", "c"],
         }
     }
@@ -77,8 +77,8 @@ def test_update_discovery_config_without_options_or_icon(
 
     node.update_discovery_config(discovery)
 
-    # Icon should fall back to the SELECT_ICON from const.py
-    assert node._attr_icon == select.SELECT_ICON
+    # Without an icon, Home Assistant picks it
+    assert node._attr_icon is None
     # Options should remain unchanged when not specified
     assert node._attr_options == ["initial", "options"]
 

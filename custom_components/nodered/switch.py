@@ -9,7 +9,6 @@ from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_ENTITY_ID,
-    CONF_ICON,
     CONF_STATE,
     CONF_TYPE,
     EVENT_STATE_CHANGED,
@@ -21,13 +20,11 @@ from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    CONF_CONFIG,
     CONF_DATA,
     CONF_MESSAGE,
     CONF_OUTPUT_PATH,
     CONF_SWITCH,
     SERVICE_TRIGGER,
-    SWITCH_ICON,
 )
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
@@ -81,7 +78,6 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
         super().__init__(hass, config, connection)
 
         self._attr_state = config.get(CONF_STATE, True)
-        self._attr_icon = self._config.get(CONF_ICON)
 
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Turn off the switch."""
@@ -112,8 +108,3 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
         """Update the entity state attributes."""
         super().update_entity_state_attributes(msg)
         self._attr_is_on = msg.get(CONF_STATE)
-
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(msg)
-        self._attr_icon = msg[CONF_CONFIG].get(CONF_ICON, SWITCH_ICON)

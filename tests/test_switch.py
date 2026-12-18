@@ -103,10 +103,10 @@ def test_update_and_config(
     node.update_entity_state_attributes({CONF_STATE: False})
     assert node._attr_is_on is False
 
-    # discovery config without icon should set default icon
+    # without an icon, Home Assistant picks it
     node._node_id = "n-1"
     node.update_discovery_config({"config": {}})
-    assert node._attr_icon is not None
+    assert node._attr_icon is None
 
 
 async def test_async_turn_on_off_sends_messages(

@@ -4,11 +4,10 @@ from typing import Any
 
 from homeassistant.components.text import RestoreText, TextMode
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_TEXT, HA_MAX_STATE_LENGTH, TEXT_ICON
+from .const import CONF_TEXT, HA_MAX_STATE_LENGTH
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 CONF_MAX_LENGTH = "max_length"
@@ -74,7 +73,6 @@ class NodeRedText(NodeRedInputEntity, RestoreText):
         """Update the entity config."""
         super().update_discovery_config(msg)
 
-        self._attr_icon = self._config.get(CONF_ICON, TEXT_ICON)
         self._attr_native_min = self._config.get(CONF_MIN_LENGTH, DEFAULT_MIN_LENGTH)
         cfg_max = self._config.get(CONF_MAX_LENGTH, DEFAULT_MAX_LENGTH)
         if isinstance(cfg_max, int) and cfg_max >= 0:

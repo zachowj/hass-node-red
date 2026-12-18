@@ -4,7 +4,7 @@ from custom_components.nodered import number
 from custom_components.nodered.const import CONF_CONFIG, CONF_NUMBER
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.number import NodeRedNumber
-from homeassistant.const import CONF_ID
+from homeassistant.const import CONF_ICON, CONF_ID
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
@@ -144,7 +144,7 @@ def test_update_discovery_config_sets_number_attributes(
 
     discovery = {
         CONF_CONFIG: {
-            number.CONF_ICON: "mdi:test-icon",
+            CONF_ICON: "mdi:test-icon",
             number.CONF_MIN_VALUE: DISCOVERY_MIN_VALUE,
             number.CONF_MAX_VALUE: DISCOVERY_MAX_VALUE,
             number.CONF_STEP_VALUE: DISCOVERY_STEP_VALUE,

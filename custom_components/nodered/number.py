@@ -12,11 +12,11 @@ from homeassistant.components.number.const import (
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_UNIT_OF_MEASUREMENT
+from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_NUMBER, NUMBER_ICON
+from .const import CONF_CONFIG, CONF_NUMBER
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,8 +59,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
     ) -> None:
         """Initialize the number."""
         super().__init__(hass, config, connection)
-
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
 
         self._attr_native_min_value = self._config.get(
             CONF_MIN_VALUE, DEFAULT_MIN_VALUE
@@ -112,20 +110,27 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         return self.native_min_value
 
     def update_config(self, msg: dict[str, Any]) -> None:
-        """Update entity config."""
+        """Update entity config. A null setting goes back to its default."""
         super().update_config(msg)
         config = msg.get(CONF_CONFIG, {})
 
-        if (min_value := config.get(CONF_MIN_VALUE)) is not None:
-            self._attr_native_min_value = min_value
-        if (max_value := config.get(CONF_MAX_VALUE)) is not None:
-            self._attr_native_max_value = max_value
-        if (step_value := config.get(CONF_STEP_VALUE)) is not None:
-            self._attr_native_step = step_value
-        if (mode := config.get(CONF_MODE)) is not None:
-            self._attr_mode = mode
-        if (unit := config.get(CONF_UNIT_OF_MEASUREMENT)) is not None:
-            self._attr_native_unit_of_measurement = unit
+        for key, attr, default in (
+            (CONF_MIN_VALUE, "_attr_native_min_value", DEFAULT_MIN_VALUE),
+            (CONF_MAX_VALUE, "_attr_native_max_value", DEFAULT_MAX_VALUE),
+            (CONF_STEP_VALUE, "_attr_native_step", DEFAULT_STEP),
+            (CONF_MODE, "_attr_mode", NumberMode.AUTO),
+            (
+                CONF_UNIT_OF_MEASUREMENT,
+                "_attr_native_unit_of_measurement",
+                None,
+            ),
+        ):
+            if key in config:
+                value = config[key]
+                if value is None:
+                    setattr(self, attr, default)
+                elif value != "":  # not a truthiness check, 0 is a valid limit
+                    setattr(self, attr, value)
         self._clamp_value_and_notify()
 
     @callback
@@ -142,7 +147,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
         """Update the entity config."""
         super().update_discovery_config(msg)
 
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
         self._attr_native_min_value = self._config.get(
             CONF_MIN_VALUE, DEFAULT_MIN_VALUE
         )

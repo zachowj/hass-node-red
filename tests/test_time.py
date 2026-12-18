@@ -11,7 +11,6 @@ from custom_components.nodered.const import (
     CONF_NODE_ID,
     CONF_SERVER_ID,
     CONF_TIME,
-    TIME_ICON,
 )
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.time import NodeRedTime, _convert_string_to_time
@@ -75,9 +74,9 @@ def test_node_red_time_update_state_and_discovery(
     nrt.update_entity_state_attributes({CONF_STATE: "2023-08-01T09:10:11Z"})
     assert nrt._attr_native_value == dt_time(9, 10, 11)
 
-    # Discovery config without icon uses default TIME_ICON
+    # Discovery config without icon leaves it to Home Assistant
     nrt.update_discovery_config({CONF_CONFIG: {}})
-    assert nrt._attr_icon == TIME_ICON
+    assert nrt._attr_icon is None
 
     # Discovery config with icon overrides
     nrt.update_discovery_config({CONF_CONFIG: {CONF_ICON: "mdi:clock"}})
