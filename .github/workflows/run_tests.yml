@@ -5,6 +5,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Install type check deps
+        run: uv pip install --system -r requirements_typing.txt
+      - name: Type check
+        run: mypy
+
   validate:
     name: Validate (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -61,8 +77,6 @@ jobs:
             exit 1
           fi
           python -c "import importlib.metadata as m; print('Installed HA version:', m.version('homeassistant'))"
-      - name: Type check
-        run: mypy
       - name: Run tests
         run: |
           pytest \

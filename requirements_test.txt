@@ -1,3 +1,2 @@
 pytest-homeassistant-custom-component
 hassil
-mypy==2.5.0
