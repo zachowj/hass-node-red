@@ -8,7 +8,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.nodered.const import CONF_CONTRIB_VERSION, DOMAIN
-from custom_components.nodered.utils import async_server_contrib_versions
+from custom_components.nodered.server import async_server_contrib_versions
 from homeassistant.core import CoreState, HomeAssistant
 
 
