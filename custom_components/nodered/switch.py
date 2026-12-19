@@ -3,39 +3,17 @@
 import logging
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    CONF_ENTITY_ID,
-    CONF_STATE,
-    CONF_TYPE,
-    EVENT_STATE_CHANGED,
-)
+from homeassistant.const import CONF_STATE, CONF_TYPE, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_platform
-import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.typing import VolDictType
 
-from .const import (
-    CONF_DATA,
-    CONF_MESSAGE,
-    CONF_OUTPUT_PATH,
-    CONF_SWITCH,
-    SERVICE_TRIGGER,
-)
+from .const import CONF_DATA, CONF_MESSAGE, CONF_OUTPUT_PATH, CONF_SWITCH
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
 _LOGGER = logging.getLogger(__name__)
-
-SERVICE_TRIGGER_SCHEMA: VolDictType = {
-    vol.Required(CONF_ENTITY_ID): cv.entity_ids,
-    vol.Optional(CONF_OUTPUT_PATH, default="0"): cv.string,
-    vol.Optional(CONF_MESSAGE, default={}): dict,
-}
 
 EVENT_TRIGGER_NODE = "automation_triggered"
 EVENT_DEVICE_TRIGGER = "device_trigger"
@@ -52,12 +30,6 @@ async def async_setup_entry(
     """Set up the Switch platform."""
 
     async_setup_discovery(hass, config_entry, NodeRedSwitch, async_add_entities)
-
-    platform = entity_platform.async_get_current_platform()
-
-    platform.async_register_entity_service(
-        SERVICE_TRIGGER, SERVICE_TRIGGER_SCHEMA, "async_trigger_node"
-    )
 
 
 class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
