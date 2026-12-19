@@ -28,7 +28,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, async_generate_entity_id
 from homeassistant.helpers.entity_registry import async_get
-from homeassistant.helpers.restore_state import ExtraStoredData
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util import slugify
 
 from .const import (
@@ -77,6 +77,8 @@ class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
+    # Always set, unlike on Entity
+    _attr_unique_id: str
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
@@ -120,7 +122,7 @@ class NodeRedEntity(Entity):
         self._request_entity_id_from_object_id(config)
         self.update_entity_state_attributes(config)
         # Also runs when adding the entity is aborted
-        self.async_on_remove(lambda: async_forget_discovery(hass, self.unique_id))
+        self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
 
     @callback
     def handle_config_update(self, msg: dict[str, Any]) -> None:
@@ -309,7 +311,7 @@ class NodeRedEntity(Entity):
         if not isinstance(object_id, str) or not object_id.strip():
             return
         if async_get(self.hass).async_get_entity_id(
-            self.component, DOMAIN, self.unique_id
+            self.component, DOMAIN, self._attr_unique_id
         ):
             return
         entity_id_format = f"{self.component}.{{}}"
@@ -408,7 +410,7 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         super().handle_discovery_update(msg, connection)
 
 
-class NodeRedInputEntity(NodeRedBidirectionalEntity):
+class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
     """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
 
     # The _attr_ that holds the entity's value
@@ -526,7 +528,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         """
         sent = self.input_value
         setattr(self, self.value_attr, self.accept_value(sent))
-        return self.input_value == sent
+        return bool(self.input_value == sent)
 
     def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
         """Return the version for the value picked."""

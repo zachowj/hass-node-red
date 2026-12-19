@@ -9,7 +9,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import CONF_CONFIG, CONF_OPTIONS, CONF_SELECT
 from .entity import NodeRedInputEntity, async_setup_discovery
@@ -25,7 +24,7 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSelect, async_add_entities)
 
 
-class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
+class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     """Node-RED text class."""
 
     component = CONF_SELECT
