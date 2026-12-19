@@ -10,6 +10,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_TEXT, HA_MAX_STATE_LENGTH
 from .entity import NodeRedInputEntity, async_setup_discovery
 
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
+
 CONF_MAX_LENGTH = "max_length"
 CONF_MIN_LENGTH = "min_length"
 CONF_MODE = "mode"
