@@ -17,7 +17,7 @@ from .const import (
 )
 from .discovery import ENTITIES
 from .entity import NodeRedEntity
-from .utils import async_server_contrib_versions
+from .server import async_server_contrib_versions
 
 # The URL can contain an access token
 REDACT_CONFIG = {CONF_ENTITY_PICTURE}

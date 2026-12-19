@@ -71,12 +71,8 @@ from .const import (
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
 from .sentence import websocket_sentence, websocket_sentence_response
-from .utils import (
-    NodeRedJSONEncoder,
-    async_log_server_reconnected,
-    async_track_server,
-    contrib_supports_presence_available,
-)
+from .server import async_log_server_reconnected, async_track_server
+from .utils import NodeRedJSONEncoder, contrib_supports_presence_available
 
 CONF_ALLOWED_METHODS = "allowed_methods"
 CONF_LOCAL_ONLY = "local_only"

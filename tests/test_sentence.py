@@ -13,7 +13,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from custom_components.nodered import sentence as sentence_mod, websocket
 from custom_components.nodered.const import DOMAIN
 from custom_components.nodered.sentence import convert_recognize_result_to_dict
-from custom_components.nodered.utils import async_server_contrib_versions
+from custom_components.nodered.server import async_server_contrib_versions
 from homeassistant.components.websocket_api.messages import error_message
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
