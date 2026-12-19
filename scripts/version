@@ -14,12 +14,24 @@ install_from_github() {
     local ref=$1
     echo "Installing Home Assistant $ref from GitHub..."
     uv pip install --upgrade --force-reinstall "git+https://github.com/home-assistant/core.git@$ref"
+    echo "Note: no pytest-homeassistant release matches $ref, so test results may be unreliable" >&2
 }
 
-# Fetch latest beta version from GitHub
-fetch_latest_beta() {
-    curl -s https://api.github.com/repos/home-assistant/core/tags | \
-        python3 -c "import sys, json; tags = [t['name'] for t in json.load(sys.stdin) if 'b' in t['name']]; print(tags[0] if tags else '')"
+# Install a released Home Assistant, along with the test package that matches it
+install_release() {
+    local version=$1
+    # pytest-homeassistant starts at 2026.11.0b4 and pins the matching Home Assistant
+    local first=2026.11.0b4
+    if [[ $(printf '%s\n' "$first" "${version/%.0/.0z}" | sort -V | head -n 1) == "$first" ]]; then
+        # The old and new test packages can't be installed together
+        uv pip uninstall pytest-homeassistant-custom-component
+        uv pip install --prerelease=allow "pytest-homeassistant==$version"
+    else
+        uv pip uninstall pytest-homeassistant
+        uv pip install "homeassistant==$version"
+        echo "Note: pytest-homeassistant doesn't go back to $version." >&2
+        echo "To test the oldest supported version, see requirements_test_min.txt" >&2
+    fi
 }
 
 # List available versions from GitHub
@@ -35,7 +47,7 @@ show_usage() {
     echo ""
     echo "Commands:"
     echo "  stable         Install the latest stable version from PyPI"
-    echo "  beta           Install the latest beta version from GitHub"
+    echo "  beta           Install the newest release, beta or stable"
     echo "  dev            Install the latest dev version from GitHub"
     echo "  version        Print the currently installed version"
     echo "  list           List available versions from GitHub"
@@ -55,18 +67,14 @@ case "$1" in
         fi
         
         echo "Installing Home Assistant $LATEST_STABLE from PyPI..."
-        uv pip install --upgrade --force-reinstall homeassistant
+        install_release "$LATEST_STABLE"
         ;;
     beta)
-        echo "Fetching latest beta version from GitHub..."
-        LATEST_BETA=$(fetch_latest_beta)
-        
-        if [ -z "$LATEST_BETA" ]; then
-            echo "Error: Could not find latest beta version" >&2
-            exit 1
-        fi
-        
-        install_from_github "$LATEST_BETA"
+        echo "Installing the newest Home Assistant release, beta or stable..."
+        uv pip uninstall pytest-homeassistant-custom-component
+        uv pip install --prerelease=allow --upgrade-package pytest-homeassistant \
+            --upgrade-package homeassistant pytest-homeassistant
+        uv pip list 2>/dev/null | grep -E '^homeassistant '
         ;;
     dev)
         install_from_github "dev"
@@ -83,13 +91,7 @@ case "$1" in
     *)
         # Install a specific version number (e.g., 2024.1.0 or 2024.2.0b1)
         if [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(b[0-9]+)?$ ]]; then
-            # Beta versions must be installed from GitHub
-            if [[ $1 =~ b[0-9]+$ ]]; then
-                install_from_github "$1"
-            else
-                echo "Installing Home Assistant $1 from PyPI..."
-                uv pip install --upgrade homeassistant==$1
-            fi
+            install_release "$1"
         else
             echo "Error: Invalid command or version format: $1" >&2
             echo ""
