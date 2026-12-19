@@ -1,6 +1,5 @@
 """Binary sensor platform for nodered."""
 
-from numbers import Number
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -17,7 +16,7 @@ from .utils import contrib_supports_presence_available
 try:
     from homeassistant.components.lock.const import LockState
 
-    STATE_UNLOCKED = LockState.UNLOCKED
+    STATE_UNLOCKED: str = LockState.UNLOCKED
 except ImportError:
     # Fallback for older Home Assistant versions
     STATE_UNLOCKED = "unlocked"
@@ -84,7 +83,7 @@ class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
             value = value.lower().strip()
             if value in NodeRedBinarySensor.on_states:
                 return True
-        elif isinstance(value, Number):
+        elif isinstance(value, (int, float)):
             return value != 0
 
         return False

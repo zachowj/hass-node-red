@@ -31,7 +31,9 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedText, async_add_entities)
 
 
-class NodeRedText(NodeRedInputEntity, RestoreText):
+# RestoreText types its restore data more narrowly than the wrapper that adds the
+# value version, which reads back the same through as_dict()
+class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     """Node-RED text class."""
 
     _attr_native_value = None

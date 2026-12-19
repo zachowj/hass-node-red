@@ -11,7 +11,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_TIME
@@ -36,7 +35,7 @@ def _convert_string_to_time(value: str) -> time:
         raise vol.Invalid(f"'{value}' is not a valid time", path=[CONF_STATE]) from err
 
 
-class NodeRedTime(NodeRedInputEntity, TimeEntity, RestoreEntity):
+class NodeRedTime(NodeRedInputEntity, TimeEntity):
     """Node-RED time class."""
 
     _attr_native_value = None
@@ -48,7 +47,8 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity, RestoreEntity):
 
     async def async_get_restored_value(self) -> time | None:
         """Return the time saved before Home Assistant restarted, if any."""
-        if (value := await self.async_get_saved_value()) is not None:
+        value: time | None = await self.async_get_saved_value()
+        if value is not None:
             return value
         # Saved before the value was saved with its version
         if last_state := await self.async_get_last_state():

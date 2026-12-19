@@ -113,4 +113,4 @@ rules:
   inject-websession:
     status: exempt
     comment: No third-party requirements and no HTTP client.
-  strict-typing: todo
+  strict-typing: done

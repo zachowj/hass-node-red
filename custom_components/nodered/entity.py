@@ -28,7 +28,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, async_generate_entity_id
 from homeassistant.helpers.entity_registry import async_get
-from homeassistant.helpers.restore_state import ExtraStoredData
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util import slugify
 
 from .const import (
@@ -77,6 +77,8 @@ class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
+    # Always set, unlike on Entity
+    _attr_unique_id: str
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
@@ -122,7 +124,7 @@ class NodeRedEntity(Entity):
         self._request_entity_id_from_object_id(config)
         self.update_entity_state_attributes(config)
         # Also runs when adding the entity is aborted
-        self.async_on_remove(lambda: async_forget_discovery(hass, self.unique_id))
+        self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
 
     @property
     def server_id(self) -> str:
@@ -326,7 +328,7 @@ class NodeRedEntity(Entity):
         if not isinstance(object_id, str) or not object_id.strip():
             return
         if async_get(self.hass).async_get_entity_id(
-            self.component, DOMAIN, self.unique_id
+            self.component, DOMAIN, self._attr_unique_id
         ):
             return
         entity_id_format = f"{self.component}.{{}}"
@@ -425,7 +427,7 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         super().handle_discovery_update(msg, connection)
 
 
-class NodeRedInputEntity(NodeRedBidirectionalEntity):
+class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
     """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
 
     # The _attr_ that holds the entity's value
@@ -451,7 +453,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         super().__init__(hass, config, connection)
 
     @property
-    def value(self) -> Any:
+    def input_value(self) -> Any:
         """Return the entity's value."""
         return getattr(self, self.value_attr, None)
 
@@ -504,7 +506,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         saved = await self._async_get_restored_version()
         restored = await self.async_get_restored_value()
         from_node_red = self._pick_value(restored, saved)
-        if self.value is None:
+        if self.input_value is None:
             self._value_version = saved
             return
         self._value_version = self._pick_version(restored, saved, from_node_red)
@@ -522,14 +524,14 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         value that accept_value adjusts is a new value, not Node-RED's.
         """
         contrib_version = self._discovered_version
-        if self.value is not None and (
+        if self.input_value is not None and (
             contrib_version is None or contrib_version >= saved
         ):
             return self._accept_node_red_value()
         if (value := self._accepted_or_none(restored)) is not None:
             setattr(self, self.value_attr, value)
             return False
-        if self.value is not None:
+        if self.input_value is not None:
             # Node-RED's value, as the newer restored one can't be used
             return self._accept_node_red_value()
         setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
@@ -541,9 +543,9 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         The value passed validate_state at discovery, but a number's limits
         are only set after its value.
         """
-        sent = self.value
+        sent = self.input_value
         setattr(self, self.value_attr, self.accept_value(sent))
-        return self.value == sent
+        return bool(self.input_value == sent)
 
     def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
         """Return the version for the value picked."""
@@ -553,7 +555,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             # as sent or as accept_value adjusted it
             return contrib_version if from_node_red else contrib_version + 1
         # Only the restored value as it was keeps the saved version
-        return saved + 1 if self.value != restored else saved
+        return saved + 1 if self.input_value != restored else saved
 
     async def _async_get_restored_version(self) -> int:
         """Return the value version saved before Home Assistant restarted."""
@@ -586,8 +588,8 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         """
         data = super().extra_restore_state_data
         value = None
-        if data is None and self.value is not None:
-            value = self.value_to_node_red(self.value)
+        if data is None and self.input_value is not None:
+            value = self.value_to_node_red(self.input_value)
         return VersionedExtraStoredData(data, self._value_version, value)
 
     @callback
@@ -654,7 +656,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         if pending and pending[0][1] == msg[CONF_STATE]:
             pending.popleft()
             # The last echo is applied only if a real update moved the value
-            if pending or self.value_to_node_red(self.value) == msg[CONF_STATE]:
+            if pending or self.value_to_node_red(self.input_value) == msg[CONF_STATE]:
                 del msg[CONF_STATE]
 
     @callback
@@ -686,7 +688,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         entity's own value.
         """
         if contrib_version >= self._value_version:
-            previous = self.value
+            previous = self.input_value
             try:
                 with self._undo_on_error():
                     self.update_entity_state_attributes({CONF_STATE: state})
@@ -702,7 +704,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             else:
                 if contrib_version > self._value_version:
                     self._value_version = contrib_version
-                elif self.value != previous:
+                elif self.input_value != previous:
                     self._value_version += 1
                 self.async_write_ha_state()
                 if self._value_version == contrib_version:
@@ -719,7 +721,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
                 CONF_PAYLOAD: [
                     {
                         CONF_TYPE: CONF_STATE,
-                        CONF_VALUE: self.value_to_node_red(self.value),
+                        CONF_VALUE: self.value_to_node_red(self.input_value),
                     }
                 ],
             }

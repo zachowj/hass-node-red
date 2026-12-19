@@ -29,7 +29,7 @@ from .utils import async_track_server
 
 _LOGGER = logging.getLogger(__name__)
 
-response_futures: dict[str, asyncio.Future] = {}
+response_futures: dict[int, asyncio.Future[str]] = {}
 response_lock = asyncio.Lock()
 
 
@@ -101,13 +101,13 @@ async def websocket_sentence(
                     response_futures[message_id] = hass.loop.create_future()
 
             try:
-                result = await asyncio.wait_for(
+                reply = await asyncio.wait_for(
                     response_futures[message_id], response_timeout
                 )
                 _LOGGER.debug(
                     "Sentence response %s received with response: %s",
                     message_id,
-                    result,
+                    reply,
                 )
             except TimeoutError:
                 _LOGGER.debug(
@@ -117,7 +117,7 @@ async def websocket_sentence(
                 # Remove the event from the dictionary after timeout
                 del response_futures[message_id]
             else:
-                return result
+                return reply
 
         return response
 
@@ -143,7 +143,7 @@ async def websocket_sentence(
 
         # Try to use TriggerDetails for backwards compatibility with HA < 2026.3
         try:
-            from homeassistant.components.conversation.trigger import TriggerDetails  # noqa: PLC0415
+            from homeassistant.components.conversation.trigger import TriggerDetails  # noqa: PLC0415  # type: ignore[attr-defined]
 
             # log that we’re on the older API and are using the backwards‑compatible
             # TriggerDetails “fallback” path
@@ -151,25 +151,13 @@ async def websocket_sentence(
                 "Using TriggerDetails compatibility layer for sentence trigger "
                 "(fallback for HA < 2026.3)"
             )
-            _remove_trigger = manager.register_trigger(
-                TriggerDetails(sentences, handle_trigger)  # type: ignore[arg-type]
+            # Older signature, which takes the one TriggerDetails
+            _remove_trigger = manager.register_trigger(  # type: ignore[call-arg]
+                TriggerDetails(sentences, handle_trigger)
             )
         except ImportError:
             # TriggerDetails removed in HA 2026.3+, use new API
             _remove_trigger = manager.register_trigger(sentences, handle_trigger)  # type: ignore[arg-type]
-    except ImportError:
-        # Fallback for Home Assistant versions before 2025.10.0
-        _LOGGER.debug("Using conversation default_agent fallback for HA < 2025.10.0")
-        from homeassistant.components.conversation.default_agent import (  # noqa: PLC0415
-            DATA_DEFAULT_ENTITY,  # type: ignore[import]
-            DefaultAgent,
-        )
-
-        default_agent = hass.data[DATA_DEFAULT_ENTITY]
-        if not isinstance(default_agent, DefaultAgent):
-            raise TypeError("default_agent is not an instance of DefaultAgent")  # noqa: B904
-
-        _remove_trigger = default_agent.register_trigger(sentences, handle_trigger)  # type: ignore[arg-type]
     except ValueError as err:
         connection.send_message(error_message(message_id, "value_error", str(err)))
         return
@@ -228,7 +216,7 @@ async def websocket_sentence_response(
             )
 
 
-def convert_recognize_result_to_dict(result: Any) -> dict:
+def convert_recognize_result_to_dict(result: Any) -> Any:
     """Serialize a RecognizeResult object into a JSON-serializable dictionary."""
 
     def serialize(obj: Any) -> Any:

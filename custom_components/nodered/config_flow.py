@@ -1,5 +1,7 @@
 """Adds config flow for Node-RED."""
 
+from typing import Any
+
 from homeassistant import config_entries
 
 from .const import DOMAIN
@@ -13,10 +15,10 @@ class NodeRedFlowHandler(config_entries.ConfigFlow):
 
     def __init__(self) -> None:
         """Initialize."""
-        self._errors = {}
+        self._errors: dict[str, str] = {}
 
     async def async_step_user(
-        self, user_input: dict | None = None
+        self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Handle a user initiated set up flow to create a webhook."""
         if self._async_current_entries():

@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_platform
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.typing import VolDictType
 
 from .const import (
     CONF_DATA,
@@ -30,7 +31,7 @@ from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
 _LOGGER = logging.getLogger(__name__)
 
-SERVICE_TRIGGER_SCHEMA = {
+SERVICE_TRIGGER_SCHEMA: VolDictType = {
     vol.Required(CONF_ENTITY_ID): cv.entity_ids,
     vol.Optional(CONF_OUTPUT_PATH, default="0"): cv.string,
     vol.Optional(CONF_MESSAGE, default={}): dict,
