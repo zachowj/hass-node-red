@@ -3,6 +3,8 @@
 import logging
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.components.number import RestoreNumber
 from homeassistant.components.number.const import (
     DEFAULT_MAX_VALUE,
@@ -72,6 +74,12 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
         self.apply_value_from_ha(value)
+
+    def value_from_node_red(self, state: Any) -> float:
+        """Parse a string state, since HA's unit conversion needs a number."""
+        if isinstance(state, (int, float)):
+            return state
+        return float(vol.Coerce(float)(state))
 
     def accept_value(self, value: float) -> float:
         """Return the value moved inside the limits."""

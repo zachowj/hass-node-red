@@ -1270,3 +1270,83 @@ async def test_discovery_rejects_a_negative_version(
 
     assert not resp["success"]
     assert resp["error"]["code"] == "invalid_format"
+
+
+async def test_number_is_shown_in_the_displayed_unit(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A temperature number converts between its own unit and the displayed one."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await _discover(
+        client,
+        {
+            "component": "number",
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {
+                "name": "Value Entity",
+                "device_class": "temperature",
+                "unit_of_measurement": "°F",
+                "max_value": 500,
+            },
+            "state": 212,
+        },
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get("number.value_entity")
+    assert state is not None
+    assert state.state == "100.0"
+    assert state.attributes["unit_of_measurement"] == "°C"
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.value_entity", "value": 50},
+        blocking=True,
+    )
+
+    event = (await client.receive_json())["event"]
+    assert event["value"] == 122.0
+    state = hass.states.get("number.value_entity")
+    assert state is not None
+    assert state.state == "50.0"
+
+
+async def test_number_accepts_a_numeric_string(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A number sent as a string is converted, and other strings are rejected."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    node = {"server_id": "s1", "node_id": "n1"}
+    await _discover(
+        client,
+        {
+            "component": "number",
+            "config": {
+                "name": "Value Entity",
+                "device_class": "temperature",
+                "unit_of_measurement": "°F",
+                "max_value": 500,
+            },
+            "state": "212",
+            **node,
+        },
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get("number.value_entity")
+    assert state is not None
+    assert state.state == "100.0"
+
+    await client.send_json({"id": 3, "type": "nodered/entity", "state": "122"} | node)
+    assert (await client.receive_json())["success"]
+
+    await client.send_json({"id": 4, "type": "nodered/entity", "state": "warm"} | node)
+    resp = await client.receive_json()
+    assert resp["error"]["code"] == "invalid_format"
+
+    state = hass.states.get("number.value_entity")
+    assert state is not None
+    assert state.state == "50.0"
