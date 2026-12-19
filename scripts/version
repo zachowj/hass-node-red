@@ -34,12 +34,6 @@ install_release() {
     fi
 }
 
-# Fetch latest beta version from GitHub
-fetch_latest_beta() {
-    curl -s https://api.github.com/repos/home-assistant/core/tags | \
-        python3 -c "import sys, json; tags = [t['name'] for t in json.load(sys.stdin) if 'b' in t['name']]; print(tags[0] if tags else '')"
-}
-
 # List available versions from GitHub
 list_versions() {
     echo "Fetching available versions from GitHub..."
@@ -53,7 +47,7 @@ show_usage() {
     echo ""
     echo "Commands:"
     echo "  stable         Install the latest stable version from PyPI"
-    echo "  beta           Install the latest beta version from GitHub"
+    echo "  beta           Install the newest release, beta or stable"
     echo "  dev            Install the latest dev version from GitHub"
     echo "  version        Print the currently installed version"
     echo "  list           List available versions from GitHub"
@@ -76,15 +70,11 @@ case "$1" in
         install_release "$LATEST_STABLE"
         ;;
     beta)
-        echo "Fetching latest beta version from GitHub..."
-        LATEST_BETA=$(fetch_latest_beta)
-        
-        if [ -z "$LATEST_BETA" ]; then
-            echo "Error: Could not find latest beta version" >&2
-            exit 1
-        fi
-        
-        install_release "$LATEST_BETA"
+        echo "Installing the newest Home Assistant release, beta or stable..."
+        uv pip uninstall pytest-homeassistant-custom-component
+        uv pip install --prerelease=allow --upgrade-package pytest-homeassistant \
+            --upgrade-package homeassistant pytest-homeassistant
+        uv pip list 2>/dev/null | grep -E '^homeassistant '
         ;;
     dev)
         install_from_github "dev"
