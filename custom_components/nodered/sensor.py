@@ -19,6 +19,9 @@ from .const import CONF_CONFIG, CONF_LAST_RESET, CONF_SENSOR, CONF_STATE_CLASS
 from .entity import NodeRedEntity, async_setup_discovery
 from .utils import contrib_supports_presence_available
 
+# Read-only, and Node-RED pushes the state
+PARALLEL_UPDATES = 0
+
 _LOGGER = logging.getLogger(__name__)
 
 

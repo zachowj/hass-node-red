@@ -21,6 +21,9 @@ except ImportError:
     # Fallback for older Home Assistant versions
     STATE_UNLOCKED = "unlocked"
 
+# Read-only, and Node-RED pushes the state
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

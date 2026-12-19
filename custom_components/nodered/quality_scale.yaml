@@ -51,9 +51,7 @@ rules:
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done
-  parallel-updates:
-    status: todo
-    comment: No platform sets `PARALLEL_UPDATES`.
+  parallel-updates: done
   reauthentication-flow:
     status: exempt
     comment: Node-RED authenticates to Home Assistant; the integration holds no credentials.

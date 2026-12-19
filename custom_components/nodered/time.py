@@ -16,6 +16,9 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_TIME
 from .entity import NodeRedInputEntity, async_setup_discovery
 
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
