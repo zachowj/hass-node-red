@@ -37,9 +37,7 @@ rules:
   test-before-setup:
     status: exempt
     comment: Node-RED connects to Home Assistant; setup has nothing to connect to.
-  unique-config-entry:
-    status: todo
-    comment: The config flow aborts a second entry by hand; set `single_config_entry` in the manifest or use unique IDs, depending on the config entry structure.
+  unique-config-entry: done
 
   # Silver
   action-exceptions:

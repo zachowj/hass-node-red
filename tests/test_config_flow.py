@@ -8,7 +8,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.nodered.const import DOMAIN
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 
@@ -79,19 +79,4 @@ async def test_already_configured(hass: HomeAssistant) -> None:
     # Check that the config flow shows abort
     assert result.get("type") == FlowResultType.ABORT
     assert result.get("reason") == "single_instance_allowed"
-
-
-async def test_abort_if_in_data(hass: HomeAssistant) -> None:
-    """Test we abort if component is already loaded."""
-
-    # Set the domain in hass.data
-    hass.data[DOMAIN] = {"loaded": True}
-
-    # Initialize a config flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-
-    # Check that the config flow shows abort
-    assert result.get("type") == FlowResultType.ABORT
-    assert result.get("reason") == "single_instance_allowed"
+    assert result.get("translation_domain") == HOMEASSISTANT_DOMAIN
