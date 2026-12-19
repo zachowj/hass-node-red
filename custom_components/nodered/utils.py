@@ -1,6 +1,7 @@
 """Helpers for node-red."""
 
 from datetime import timedelta
+import logging
 from typing import Any
 
 from awesomeversion import AwesomeVersion, AwesomeVersionException
@@ -13,8 +14,12 @@ from .const import (
     CONTRIB_MIN_VERSION_NO_ECHO,
     CONTRIB_VERSION_DATA,
     DOMAIN,
+    LOST_SERVERS_DATA,
     SERVER_CONNECTIONS_DATA,
 )
+from .discovery import async_server_has_entities
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def contrib_announced_version(
@@ -55,6 +60,20 @@ def contrib_echoes_value_change(
 
 
 @callback
+def _log_server_lost(hass: HomeAssistant, server_id: str) -> None:
+    """Log once that a server with entities is gone, unless HA is stopping."""
+    lost: set[str] = hass.data.setdefault(LOST_SERVERS_DATA, set())
+    if (
+        hass.is_stopping
+        or server_id in lost
+        or not async_server_has_entities(hass, server_id)
+    ):
+        return
+    lost.add(server_id)
+    _LOGGER.info("Lost connection to Node-RED server %s", server_id)
+
+
+@callback
 def async_track_server(
     hass: HomeAssistant, connection: ActiveConnection, server_id: str
 ) -> None:
@@ -76,8 +95,18 @@ def async_track_server(
         servers[server_id].remove(connection_id)
         if not servers[server_id]:
             del servers[server_id]
+            _log_server_lost(hass, server_id)
 
     connection.subscriptions[key] = untrack
+
+
+@callback
+def async_log_server_reconnected(hass: HomeAssistant, server_id: str) -> None:
+    """Log that a Node-RED server is back, if its loss was logged."""
+    lost: set[str] = hass.data.get(LOST_SERVERS_DATA, set())
+    if server_id in lost:
+        lost.remove(server_id)
+        _LOGGER.info("Reconnected to Node-RED server %s", server_id)
 
 
 @callback

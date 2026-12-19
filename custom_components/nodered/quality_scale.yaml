@@ -50,9 +50,7 @@ rules:
     comment: The config flow has no fields.
   entity-unavailable: done
   integration-owner: done
-  log-when-unavailable:
-    status: todo
-    comment: Entities go unavailable when their Node-RED connection closes, without a log message.
+  log-when-unavailable: done
   parallel-updates:
     status: todo
     comment: No platform sets `PARALLEL_UPDATES`.

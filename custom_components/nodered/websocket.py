@@ -73,6 +73,7 @@ from .entity import NodeRedEntity, apply_legacy_availability
 from .sentence import websocket_sentence, websocket_sentence_response
 from .utils import (
     NodeRedJSONEncoder,
+    async_log_server_reconnected,
     async_track_server,
     contrib_supports_presence_available,
 )
@@ -237,6 +238,7 @@ def websocket_discovery(
     """Sensor command."""
     async_track_server(hass, connection, msg[CONF_SERVER_ID])
     async_discover(hass, msg, connection)
+    async_log_server_reconnected(hass, msg[CONF_SERVER_ID])
     connection.send_message(result_message(msg[CONF_ID]))
 
 

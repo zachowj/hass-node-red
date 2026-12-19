@@ -9,6 +9,7 @@ DOMAIN = "nodered"
 DOMAIN_DATA = f"{DOMAIN}_data"
 CONTRIB_VERSION_DATA = f"{DOMAIN}_contrib_version"
 SERVER_CONNECTIONS_DATA = f"{DOMAIN}_server_connections"
+LOST_SERVERS_DATA = f"{DOMAIN}_lost_servers"
 
 # First contrib that doesn't echo value_change back with nodered/entity
 CONTRIB_MIN_VERSION_NO_ECHO = "0.84.0"
