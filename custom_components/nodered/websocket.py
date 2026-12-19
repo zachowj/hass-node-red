@@ -376,6 +376,7 @@ async def websocket_webhook(
 
         _LOGGER.debug("Webhook received %s..: %s", webhook_id[:15], data)
         connection.send_message(event_message(msg[CONF_ID], {"data": data}))
+        return None
 
     def remove_webhook() -> None:
         """Remove webhook command."""
