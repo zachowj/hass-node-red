@@ -94,15 +94,26 @@ def async_forget_discovery(hass: HomeAssistant, unique_id: str) -> None:
         discovered.discard(unique_id)
 
 
+def _entities(hass: HomeAssistant) -> dict[str, NodeRedEntity]:
+    """Return the added entities by unique ID."""
+    entities: dict[str, NodeRedEntity] = hass.data.get(DOMAIN_DATA, {}).get(
+        ENTITIES, {}
+    )
+    return entities
+
+
 @callback
 def async_get_entity(
     hass: HomeAssistant, server_id: str, node_id: str
 ) -> NodeRedEntity | None:
     """Return the entity for a Node-RED node, if there is one."""
-    entities: dict[str, NodeRedEntity] = hass.data.get(DOMAIN_DATA, {}).get(
-        ENTITIES, {}
-    )
-    return entities.get(discovery_hash(server_id, node_id))
+    return _entities(hass).get(discovery_hash(server_id, node_id))
+
+
+@callback
+def async_server_has_entities(hass: HomeAssistant, server_id: str) -> bool:
+    """Return whether any entity belongs to a Node-RED server."""
+    return any(entity.server_id == server_id for entity in _entities(hass).values())
 
 
 @callback
