@@ -9,6 +9,6 @@ docker run --rm \
     -w /usr/src/homeassistant \
     -e PYTHONPATH=/usr/src/homeassistant \
     --entrypoint python3 \
-    ghcr.io/home-assistant/hassfest \
+    ghcr.io/home-assistant/hassfest:2026.12.2 \
     /github/workspace/scripts/quality_scale.py \
     /github/workspace/custom_components/nodered
