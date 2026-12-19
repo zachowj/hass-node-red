@@ -2,4 +2,3 @@ pytest-homeassistant==2026.12.2
 pytest-cov
 pytest-timeout
 hassil
-mypy==2.5.0
