@@ -99,7 +99,9 @@ def async_get_entity(
     hass: HomeAssistant, server_id: str, node_id: str
 ) -> NodeRedEntity | None:
     """Return the entity for a Node-RED node, if there is one."""
-    entities = hass.data.get(DOMAIN_DATA, {}).get(ENTITIES, {})
+    entities: dict[str, NodeRedEntity] = hass.data.get(DOMAIN_DATA, {}).get(
+        ENTITIES, {}
+    )
     return entities.get(discovery_hash(server_id, node_id))
 
 
