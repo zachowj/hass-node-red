@@ -39,7 +39,9 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedNumber, async_add_entities)
 
 
-class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
+# RestoreNumber types its restore data more narrowly than the wrapper that adds the
+# value version, which reads back the same through as_dict()
+class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
     """Node-RED number class."""
 
     _attr_native_min_value = DEFAULT_MIN_VALUE
