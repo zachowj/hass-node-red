@@ -11,6 +11,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_BUTTON
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
+
 _LOGGER = logging.getLogger(__name__)
 EVENT_TRIGGER_NODE = "automation_triggered"
 

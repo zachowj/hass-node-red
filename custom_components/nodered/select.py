@@ -13,6 +13,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_CONFIG, CONF_OPTIONS, CONF_SELECT
 from .entity import NodeRedInputEntity, async_setup_discovery
 
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

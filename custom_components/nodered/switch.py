@@ -29,6 +29,9 @@ from .const import (
 )
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
+
 _LOGGER = logging.getLogger(__name__)
 
 SERVICE_TRIGGER_SCHEMA: VolDictType = {
