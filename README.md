@@ -31,7 +31,7 @@ The Node-RED Companion Integration bridges Node-RED and Home Assistant, allowing
 ## Minimum Requirements
 
 - [node-red-contrib-home-assistant-websocket](https://github.com/zachowj/node-red-contrib-home-assistant-websocket) v0.57+
-- [Home Assistant](https://github.com/home-assistant/core) 2024.5+
+- [Home Assistant](https://github.com/home-assistant/core) 2025.12+
 
 ## Installation
 

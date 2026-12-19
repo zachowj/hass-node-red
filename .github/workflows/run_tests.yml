@@ -28,14 +28,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # - name: ha-2024.5.0
-          #   python: "3.12"
-          #   ha_channel: pinned
-          #   ha_version: "2024.5.0"
-          #   phac_version: "0.13.120"
           - name: ha-latest
-            ha_channel: latest
-            ha_version: latest
+            requirements: requirements_test.txt
+          - name: ha-2025.12.0
+            python: "3.13"
+            requirements: requirements_test_min.txt
+            constraints: https://raw.githubusercontent.com/home-assistant/core/2025.12.0/homeassistant/package_constraints.txt
 
     steps:
       - uses: actions/checkout@v7
@@ -53,29 +51,13 @@ jobs:
           python-version-file: ${{ !matrix.python && '.python-version' || '' }}
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
-      - name: Install base test deps
-        run: uv pip install --system -r requirements_test.txt
-      - name: Install Home Assistant (${{ matrix.ha_version }})
+      - name: Install test deps
         env:
-          HA_CHANNEL: ${{ matrix.ha_channel }}
-          HA_VERSION: ${{ matrix.ha_version }}
-          PHAC_VERSION: ${{ matrix.phac_version || 'latest' }}
+          REQUIREMENTS: ${{ matrix.requirements }}
+          UV_CONSTRAINT: ${{ matrix.constraints }}
         run: |
           set -e
-          echo "Channel: $HA_CHANNEL  Version: $HA_VERSION"
-          if [ "$HA_CHANNEL" = "pinned" ]; then
-            REF="$HA_VERSION"
-            uv pip install --system --constraint https://raw.githubusercontent.com/home-assistant/core/${REF}/homeassistant/package_constraints.txt homeassistant==${HA_VERSION}
-            
-            if [ "$PHAC_VERSION" != "latest" ]; then
-              uv pip install --system --force-reinstall "pytest-homeassistant-custom-component==${PHAC_VERSION}"
-            fi
-          elif [ "$HA_CHANNEL" = "latest" ]; then
-            echo "Using the Home Assistant that requirements_test.txt pins"
-          else
-            echo "Unknown HA_CHANNEL: $HA_CHANNEL" >&2
-            exit 1
-          fi
+          uv pip install --system -r "$REQUIREMENTS"
           python -c "import importlib.metadata as m; print('Installed HA version:', m.version('homeassistant'))"
       - name: Run tests
         run: |

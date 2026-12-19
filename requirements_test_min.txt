@@ -1,0 +1,7 @@
+# Tests on the oldest Home Assistant that hacs.json allows. Change the two together,
+# along with the matrix entry in .github/workflows/run_tests.yml.
+homeassistant==2025.12.0
+# The newer pytest-homeassistant package doesn't go back this far
+pytest-homeassistant-custom-component==0.13.298
+hassil
+pycares<5

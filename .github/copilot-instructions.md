@@ -96,7 +96,7 @@
 
 ## External Dependencies
 
-- Requires `node-red-contrib-home-assistant-websocket` (v0.57+) and Home Assistant (2024.5+).
+- Requires `node-red-contrib-home-assistant-websocket` (v0.57+) and Home Assistant (2025.12+).
 - HACS metadata (`hacs.json`, `info.md`) supports distribution.
 
 ## Extending the Integration
