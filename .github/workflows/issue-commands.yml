@@ -1,0 +1,56 @@
+name: Issue commands
+
+# /take or /assign-me: assign the commenter to an unassigned issue.
+# /sub #12 #15: add sub-issues to the issue. Limited to the repository owner and
+# the usernames in the SUB_ISSUE_USERS repository variable, a JSON array such as
+# ["alice", "bob"] (Settings > Secrets and variables > Actions > Variables).
+
+on:
+  issue_comment:
+    types: [created]
+  # Lets other repositories run these commands; variables come from the caller.
+  workflow_call:
+
+permissions:
+  issues: write
+
+jobs:
+  take:
+    if: >-
+      !github.event.issue.pull_request &&
+      !github.event.issue.assignee &&
+      contains(fromJSON('["/take", "/assign-me"]'), github.event.comment.body)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assign the commenter
+        run: gh issue edit "$NUMBER" --repo "$REPO" --add-assignee "$USER_LOGIN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          USER_LOGIN: ${{ github.event.comment.user.login }}
+
+  sub-issue:
+    if: >-
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/sub ') &&
+      (github.event.comment.user.login == github.repository_owner ||
+      contains(fromJSON(vars.SUB_ISSUE_USERS || '[]'), github.event.comment.user.login))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add sub-issues
+        run: |
+          re='^/sub([ ,]+#?[0-9]+)+[[:space:]]*$'
+          [[ $BODY =~ $re ]] || { echo "::error::usage: /sub #12 #15"; exit 1; }
+          failed=0
+          for n in $(grep -oE '[0-9]+' <<<"$BODY"); do
+            id=$(gh api "repos/$REPO/issues/$n" --jq .id) &&
+              gh api "repos/$REPO/issues/$NUMBER/sub_issues" -F sub_issue_id="$id" --silent ||
+              { echo "::error::could not add #$n"; failed=1; }
+          done
+          exit "$failed"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
