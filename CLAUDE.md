@@ -44,6 +44,8 @@ CI also runs HACS and hassfest validation. Commits follow Conventional Commits; 
 
 Adding a platform: add the module, the `CONF_*` constant, add it to `SUPPORTED_COMPONENTS`, and subclass `NodeRedEntity` using `async_setup_discovery`.
 
+When adding a platform, action or user-facing error, check the affected [quality scale rules](https://contributors.home-assistant.io/core/quality-scale/rules/) and update `custom_components/nodered/quality_scale.yaml`. See `docs/adr/0001-follow-quality-scale.md`.
+
 ## Conventions (from `.github/copilot-instructions.md`)
 - Imports at module top (tests too); inline imports only with a comment explaining why (e.g. circular import). Type-only imports go in `if TYPE_CHECKING:`.
 - Type-hint public APIs and tests (`-> None` on `__init__`, built-in generics, `collections.abc.Callable`). Google-style docstrings (ruff `D` rules enforced; relaxed for `tests/**`).
