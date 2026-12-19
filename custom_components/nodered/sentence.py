@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
 from .const import CONF_SERVER_ID
+from .utils import async_track_server
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ async def websocket_sentence(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create sentence trigger."""
+    async_track_server(hass, connection, msg[CONF_SERVER_ID])
     message_id = msg[CONF_ID]
     sentences = msg["sentences"]
     response = msg["response"]

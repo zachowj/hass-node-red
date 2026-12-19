@@ -12,6 +12,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered import sentence as sentence_mod, websocket
 from custom_components.nodered.sentence import convert_recognize_result_to_dict
+from custom_components.nodered.utils import async_server_contrib_versions
 from homeassistant.components.websocket_api.messages import error_message
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
@@ -170,6 +171,7 @@ async def test_websocket_sentence_dynamic_response_flow(
     # register the trigger via websocket
     await client.send_json(msg)
     await client.receive_json()  # result_message for registration
+    assert async_server_contrib_versions(hass) == {"s": [None]}
 
     # Confirm the manager captured the handler
     handler = captured["handler"]
