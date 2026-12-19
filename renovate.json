@@ -6,6 +6,12 @@
     "python": "<3.16"
   },
   "schedule": ["* * * * 1"],
+  "packageRules": [
+    {
+      "matchPackageNames": ["homeassistant", "pytest-homeassistant"],
+      "groupName": "home assistant"
+    }
+  ],
   "pre-commit": {
     "enabled": true
   }

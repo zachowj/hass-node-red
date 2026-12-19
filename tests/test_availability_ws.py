@@ -3,8 +3,8 @@
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered.const import CONF_CONTRIB_VERSION, DOMAIN
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN

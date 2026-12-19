@@ -37,7 +37,8 @@ jobs:
         run: |
           set -e
           echo "Channel: $HA_CHANNEL  Version: $HA_VERSION"
-          uv pip install --system --pre homeassistant
+          # pytest-homeassistant pins its matching Home Assistant, so upgrade it
+          uv pip install --system --prerelease=allow --upgrade-package pytest-homeassistant --upgrade-package homeassistant pytest-homeassistant
           python -c "import importlib.metadata as m; print('Installed HA version:', m.version('homeassistant'))"
       - name: Run tests
         run: |

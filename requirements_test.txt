@@ -1,3 +1,4 @@
-pytest-homeassistant-custom-component
+pytest-homeassistant==2026.12.2
 hassil
-mypy==2.5.0
+pytest-cov
+pytest-timeout

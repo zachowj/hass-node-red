@@ -13,7 +13,7 @@ import contextlib
 import copy
 from typing import Any
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.nodered.const import CONF_CONTRIB_VERSION, DOMAIN
 from custom_components.nodered.websocket import websocket_version

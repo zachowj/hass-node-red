@@ -14,7 +14,7 @@ source .venv/bin/activate
 You can then install the dependencies that will allow you to run tests:
 `uv pip install -r requirements_test.txt.`
 
-This will install `homeassistant`, `pytest`, and `pytest-homeassistant-custom-component`, a plugin which allows you to leverage helpers that are available in Home Assistant for core integration tests.
+This will install `homeassistant`, `pytest`, and `pytest-homeassistant`, a plugin which allows you to leverage helpers that are available in Home Assistant for core integration tests.
 
 # Useful commands
 

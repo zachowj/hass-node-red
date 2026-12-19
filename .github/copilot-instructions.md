@@ -35,7 +35,7 @@
   - Execute tests with `scripts/test` (wraps `pytest` with coverage).
   - For specific tests: `pytest tests/<file>.py -k <test>`.
   - When writing tests, follow Home Assistant testing best practices and use the
-    `pytest-homeassistant-custom-component` package to leverage HA fixtures and helpers.
+    `pytest-homeassistant` package to leverage HA fixtures and helpers.
   - **Write idiomatic integration tests.** When testing integration features:
     - Use `MockConfigEntry` and `async_setup()` to set up the integration realistically
     - Leverage built-in fixtures like `hass_ws_client` for websocket testing
@@ -90,7 +90,7 @@
 ## Key Files and Directories
 
 - `custom_components/nodered/`: Core integration code.
-- `tests/`: Test suite leveraging `pytest_homeassistant_custom_component`.
+- `tests/`: Test suite leveraging `pytest_homeassistant`.
 - `scripts/`: Developer utilities for setup, testing, and linting.
 - `config/`: Example Home Assistant configuration files.
 

@@ -6,8 +6,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 import voluptuous as vol
 
 from custom_components.nodered.const import (
@@ -48,6 +48,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from tests.helpers import FakeConnection
 
@@ -470,13 +471,14 @@ def test_init_with_full_device_info(hass: HomeAssistant) -> None:
     }
     ent = DummyEntity(hass, config)
 
-    assert ent._attr_device_info is not None
-    assert ent._attr_device_info.get("identifiers") == {(DOMAIN, "device-123")}
-    assert ent._attr_device_info.get("hw_version") == "1.0"
-    assert ent._attr_device_info.get("manufacturer") == "Test Corp"
-    assert ent._attr_device_info.get("model") == "Test Model"
-    assert ent._attr_device_info.get("name") == "Test Device"
-    assert ent._attr_device_info.get("sw_version") == "2.0"
+    assert ent._attr_device_info == DeviceInfo(
+        identifiers={(DOMAIN, "device-123")},
+        hw_version="1.0",
+        manufacturer="Test Corp",
+        model="Test Model",
+        name="Test Device",
+        sw_version="2.0",
+    )
 
 
 @pytest.mark.filterwarnings(
@@ -495,14 +497,14 @@ def test_init_with_partial_device_info(hass: HomeAssistant) -> None:
     }
     ent = DummyEntity(hass, config)
 
-    assert ent._attr_device_info is not None
-    assert ent._attr_device_info.get("identifiers") == {(DOMAIN, "device-456")}
-    assert ent._attr_device_info.get("name") == "Partial Device"
-    # Optional fields should be None
-    assert ent._attr_device_info.get("hw_version") is None
-    assert ent._attr_device_info.get("manufacturer") is None
-    assert ent._attr_device_info.get("model") is None
-    assert ent._attr_device_info.get("sw_version") is None
+    assert ent._attr_device_info == DeviceInfo(
+        identifiers={(DOMAIN, "device-456")},
+        hw_version=None,
+        manufacturer=None,
+        model=None,
+        name="Partial Device",
+        sw_version=None,
+    )
 
 
 def test_init_without_device_info(hass: HomeAssistant) -> None:

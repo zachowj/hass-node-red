@@ -55,7 +55,7 @@ jobs:
               uv pip install --system --force-reinstall "pytest-homeassistant-custom-component==${PHAC_VERSION}"
             fi
           elif [ "$HA_CHANNEL" = "latest" ]; then
-            uv pip install --system homeassistant
+            echo "Using the Home Assistant that requirements_test.txt pins"
           else
             echo "Unknown HA_CHANNEL: $HA_CHANNEL" >&2
             exit 1
