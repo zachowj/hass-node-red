@@ -115,7 +115,9 @@ def async_discover(
     the error.
     """
     if (data := hass.data.get(DOMAIN_DATA)) is None:
-        raise HomeAssistantError("Node-RED integration is not loaded")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="integration_not_loaded"
+        )
 
     component = msg[CONF_COMPONENT]
     server_id = msg[CONF_SERVER_ID]
@@ -144,7 +146,11 @@ def async_discover(
         _LOGGER.info("Creating %s %s %s", component, server_id, node_id)
 
         if (discover := data.get(DISCOVERY_PLATFORMS, {}).get(component)) is None:
-            raise HomeAssistantError(f"Node-RED {component} platform is not loaded")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="platform_not_loaded",
+                translation_placeholders={"platform": component},
+            )
         # Adding starts eagerly, so an aborted add forgets the node before this returns
         discovered.add(unique_id)
         try:

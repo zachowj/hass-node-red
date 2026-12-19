@@ -24,7 +24,7 @@ from homeassistant.const import CONF_ID, CONF_TYPE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_SERVER_ID
+from .const import CONF_SERVER_ID, DOMAIN
 from .utils import async_track_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -139,7 +139,16 @@ async def websocket_sentence(
 
         manager = get_agent_manager(hass)
         if manager is None:
-            raise ValueError("Conversation integration not loaded")  # noqa: TRY301
+            connection.send_message(
+                error_message(
+                    message_id,
+                    "value_error",
+                    "Conversation integration not loaded",
+                    translation_domain=DOMAIN,
+                    translation_key="conversation_not_loaded",
+                )
+            )
+            return
 
         # Try to use TriggerDetails for backwards compatibility with HA < 2026.3
         try:
@@ -212,7 +221,14 @@ async def websocket_sentence_response(
             message = f"Sentence response not found for id: {response_id}"
             _LOGGER.warning(message)
             connection.send_message(
-                error_message(message_id, "sentence_response_not_found", message),
+                error_message(
+                    message_id,
+                    "sentence_response_not_found",
+                    message,
+                    translation_domain=DOMAIN,
+                    translation_key="sentence_response_not_found",
+                    translation_placeholders={"response_id": str(response_id)},
+                ),
             )
 
 

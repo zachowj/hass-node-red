@@ -97,7 +97,12 @@ async def test_websocket_device_action_entity_not_found(
     sent = await client.receive_json()
     # Should be an error message when entity not found
     assert sent == error_message(
-        msg["id"], "entity_not_found", "Entity 'missing' not found"
+        msg["id"],
+        "entity_not_found",
+        "Entity 'missing' not found",
+        translation_domain=DOMAIN,
+        translation_key="entity_not_found",
+        translation_placeholders={"entity_id": "missing"},
     )
 
 
@@ -830,5 +835,7 @@ async def test_websocket_device_trigger_attach_failure(
         98,
         "trigger_not_attached",
         "Device trigger could not be attached, check the Home Assistant log",
+        translation_domain=DOMAIN,
+        translation_key="trigger_not_attached",
     )
     assert fake_conn.subscriptions == {}

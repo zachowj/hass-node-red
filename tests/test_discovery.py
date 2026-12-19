@@ -92,9 +92,10 @@ async def test_discover_ignores_unsupported_component(
 
 async def test_discover_raises_when_not_loaded(hass: HomeAssistant) -> None:
     """Discovery raises while the integration is not loaded."""
-    with pytest.raises(HomeAssistantError, match="integration is not loaded"):
+    with pytest.raises(HomeAssistantError) as exc_info:
         async_discover(hass, SENSOR_MSG, object())  # type: ignore[arg-type]
 
+    assert exc_info.value.translation_key == "integration_not_loaded"
     assert DOMAIN_DATA not in hass.data
 
 
@@ -105,11 +106,60 @@ async def test_discover_raises_for_unloaded_platform(hass: HomeAssistant) -> Non
     unregister = async_register_platform(hass, CONF_SENSOR, platform)
 
     unregister()
-    with pytest.raises(HomeAssistantError, match="sensor platform is not loaded"):
+    with pytest.raises(HomeAssistantError) as exc_info:
         async_discover(hass, SENSOR_MSG, object())  # type: ignore[arg-type]
 
+    assert exc_info.value.translation_key == "platform_not_loaded"
     platform.assert_not_called()
     assert SENSOR_HASH not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (
+            None,
+            {
+                "message": "Node-RED integration is not loaded",
+                "translation_key": "integration_not_loaded",
+                "translation_placeholders": None,
+            },
+        ),
+        (
+            {},
+            {
+                "message": "Node-RED sensor platform is not loaded",
+                "translation_key": "platform_not_loaded",
+                "translation_placeholders": {"platform": "sensor"},
+            },
+        ),
+    ],
+)
+async def test_discover_not_loaded_reply(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    data: dict[str, Any] | None,
+    expected: dict[str, Any],
+) -> None:
+    """Node-RED gets the English message and the translation key."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    # The websocket commands stay registered after unloading
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    if data is not None:
+        hass.data[DOMAIN_DATA] = data
+
+    await client.send_json_auto_id({"type": "nodered/discovery", **SENSOR_MSG})
+    resp = await client.receive_json()
+
+    assert resp["error"] == {
+        "code": "home_assistant_error",
+        "translation_domain": DOMAIN,
+        **expected,
+    }
 
 
 async def test_discover_platform_error_is_raised(hass: HomeAssistant) -> None:

@@ -9,6 +9,26 @@
       }
     }
   },
+  "exceptions": {
+    "conversation_not_loaded": {
+      "message": "Conversation integration not loaded"
+    },
+    "entity_not_found": {
+      "message": "Entity {entity_id} not found"
+    },
+    "integration_not_loaded": {
+      "message": "Node-RED integration is not loaded"
+    },
+    "platform_not_loaded": {
+      "message": "Node-RED {platform} platform is not loaded"
+    },
+    "sentence_response_not_found": {
+      "message": "Sentence response not found for id: {response_id}"
+    },
+    "trigger_not_attached": {
+      "message": "Device trigger could not be attached, check the Home Assistant log"
+    }
+  },
   "services": {
     "trigger": {
       "description": "Send a message to a Node-RED flow that has been exposed to Home Assistant.",

@@ -141,6 +141,11 @@ async def websocket_device_action(
                         msg[CONF_ID],
                         "entity_not_found",
                         f"Entity '{msg['action']['entity_id']}' not found",
+                        translation_domain=DOMAIN,
+                        translation_key="entity_not_found",
+                        translation_placeholders={
+                            "entity_id": msg["action"]["entity_id"]
+                        },
                     )
                 )
                 return
@@ -486,6 +491,8 @@ async def websocket_device_trigger(
                 msg[CONF_ID],
                 "trigger_not_attached",
                 "Device trigger could not be attached, check the Home Assistant log",
+                translation_domain=DOMAIN,
+                translation_key="trigger_not_attached",
             )
         )
         return

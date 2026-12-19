@@ -11,6 +11,7 @@ import pytest
 from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered import sentence as sentence_mod, websocket
+from custom_components.nodered.const import DOMAIN
 from custom_components.nodered.sentence import convert_recognize_result_to_dict
 from custom_components.nodered.utils import async_server_contrib_versions
 from homeassistant.components.websocket_api.messages import error_message
@@ -106,7 +107,11 @@ async def test_websocket_sentence_manager_none_returns_value_error(
     resp = await client.receive_json()
 
     assert resp == error_message(
-        msg["id"], "value_error", "Conversation integration not loaded"
+        msg["id"],
+        "value_error",
+        "Conversation integration not loaded",
+        translation_domain=DOMAIN,
+        translation_key="conversation_not_loaded",
     )
 
 
@@ -216,4 +221,7 @@ def test_websocket_sentence_response_not_found(
         msg["id"],
         "sentence_response_not_found",
         f"Sentence response not found for id: {msg['response_id']}",
+        translation_domain=DOMAIN,
+        translation_key="sentence_response_not_found",
+        translation_placeholders={"response_id": "9999"},
     )
