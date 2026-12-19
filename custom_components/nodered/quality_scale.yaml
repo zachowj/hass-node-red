@@ -1,8 +1,6 @@
 rules:
   # Bronze
-  action-setup:
-    status: todo
-    comment: The `nodered.trigger` entity service is registered in the switch platform's `async_setup_entry`.
+  action-setup: done
   appropriate-polling:
     status: exempt
     comment: Node-RED pushes all updates; nothing is polled.

@@ -24,7 +24,7 @@ CI also runs HACS and hassfest validation. Commits follow Conventional Commits; 
 
 ## Architecture
 
-**Setup** (`__init__.py`): forwards all platforms in `discovery.SUPPORTED_COMPONENTS`, registers the websocket commands (`websocket.register_websocket_handlers`), and fires a `nodered` bus event (`loaded`/`unloaded`). Runtime state lives in `hass.data[DOMAIN_DATA]`.
+**Setup** (`__init__.py`): `async_setup` registers the services (`services.py`), which exist whether or not an entry is loaded. `async_setup_entry` forwards all platforms in `discovery.SUPPORTED_COMPONENTS`, registers the websocket commands (`websocket.register_websocket_handlers`), and fires a `nodered` bus event (`loaded`/`unloaded`). Runtime state lives in `hass.data[DOMAIN_DATA]`.
 
 **Discovery / entity routing** (`discovery.py`) — no dispatcher signals; it is a direct registry in `hass.data[DOMAIN_DATA]`:
 - Each platform's `async_setup_entry` calls `entity.async_setup_discovery(...)`, which registers a `discover` callback per component under `DISCOVERY_PLATFORMS`.
