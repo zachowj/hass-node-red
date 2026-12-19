@@ -67,7 +67,7 @@ rules:
 
   # Gold
   devices: done
-  diagnostics: todo
+  diagnostics: done
   discovery-update-info:
     status: exempt
     comment: Node-RED connects to Home Assistant; there is nothing to discover.

@@ -71,7 +71,11 @@ from .const import (
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
 from .sentence import websocket_sentence, websocket_sentence_response
-from .utils import NodeRedJSONEncoder, contrib_supports_presence_available
+from .utils import (
+    NodeRedJSONEncoder,
+    async_track_server,
+    contrib_supports_presence_available,
+)
 
 CONF_ALLOWED_METHODS = "allowed_methods"
 CONF_LOCAL_ONLY = "local_only"
@@ -226,6 +230,7 @@ def websocket_discovery(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
+    async_track_server(hass, connection, msg[CONF_SERVER_ID])
     async_discover(hass, msg, connection)
     connection.send_message(result_message(msg[CONF_ID]))
 
@@ -281,6 +286,7 @@ def _async_handle_update(
 
     If the update raises, the websocket API replies with the error instead.
     """
+    async_track_server(hass, connection, msg[CONF_SERVER_ID])
     entity = async_get_entity(hass, msg[CONF_SERVER_ID], msg[CONF_NODE_ID])
     result = handler(entity) if entity is not None else None
     connection.send_message(result_message(msg[CONF_ID], result))
@@ -354,6 +360,7 @@ async def websocket_webhook(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create webhook command."""
+    async_track_server(hass, connection, msg[CONF_SERVER_ID])
     webhook_id = msg[CONF_WEBHOOK_ID]
     allowed_methods = msg.get(CONF_ALLOWED_METHODS)
 

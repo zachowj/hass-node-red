@@ -6,10 +6,15 @@ from typing import Any
 from awesomeversion import AwesomeVersion, AwesomeVersionException
 
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.json import JSONEncoder
 
-from .const import CONTRIB_MIN_VERSION_NO_ECHO, CONTRIB_VERSION_DATA
+from .const import (
+    CONTRIB_MIN_VERSION_NO_ECHO,
+    CONTRIB_VERSION_DATA,
+    DOMAIN,
+    SERVER_CONNECTIONS_DATA,
+)
 
 
 def contrib_announced_version(
@@ -47,6 +52,46 @@ def contrib_echoes_value_change(
 ) -> bool:
     """Whether contrib on this connection sends value_change back as an update."""
     return not contrib_version_at_least(hass, connection, CONTRIB_MIN_VERSION_NO_ECHO)
+
+
+@callback
+def async_track_server(
+    hass: HomeAssistant, connection: ActiveConnection, server_id: str
+) -> None:
+    """Remember that a Node-RED server uses this connection, until it closes.
+
+    Kept in hass.data like the contrib versions, as the connection outlives a
+    reload of the config entry.
+    """
+    key = (DOMAIN, server_id)
+    if key in connection.subscriptions:
+        return
+
+    servers: dict[str, list[int]] = hass.data.setdefault(SERVER_CONNECTIONS_DATA, {})
+    connection_id = id(connection)
+    servers.setdefault(server_id, []).append(connection_id)
+
+    @callback
+    def untrack() -> None:
+        servers[server_id].remove(connection_id)
+        if not servers[server_id]:
+            del servers[server_id]
+
+    connection.subscriptions[key] = untrack
+
+
+@callback
+def async_server_contrib_versions(hass: HomeAssistant) -> dict[str, list[str | None]]:
+    """Return the contrib version on each open connection, by server.
+
+    The version is None for a connection that hasn't announced one.
+    """
+    servers: dict[str, list[int]] = hass.data.get(SERVER_CONNECTIONS_DATA, {})
+    versions: dict[int, str] = hass.data.get(CONTRIB_VERSION_DATA, {})
+    return {
+        server_id: [versions.get(connection_id) for connection_id in connection_ids]
+        for server_id, connection_ids in servers.items()
+    }
 
 
 class NodeRedJSONEncoder(JSONEncoder):

@@ -96,11 +96,13 @@ class NodeRedEntity(Entity):
             msg = f"{type(self).__name__} must set class attribute `component`"
             raise TypeError(msg)
         self.hass = hass
-        self._server_id = config.get(CONF_SERVER_ID)
-        self._node_id = config.get(CONF_NODE_ID)
-        if self._server_id is None or self._node_id is None:
+        server_id = config.get(CONF_SERVER_ID)
+        node_id = config.get(CONF_NODE_ID)
+        if server_id is None or node_id is None:
             msg = f"{type(self).__name__} requires 'server_id' and 'node_id'"
             raise MissingConfigError(msg)
+        self._server_id: str = server_id
+        self._node_id: str = node_id
         self._attr_unique_id = f"{DOMAIN}-{self._server_id}-{self._node_id}"
         self._attr_should_poll = False
 
@@ -123,6 +125,21 @@ class NodeRedEntity(Entity):
         self.update_entity_state_attributes(config)
         # Also runs when adding the entity is aborted
         self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
+
+    @property
+    def server_id(self) -> str:
+        """Return the ID of the Node-RED server the entity's node uses."""
+        return self._server_id
+
+    @property
+    def node_id(self) -> str:
+        """Return the ID of the entity's node."""
+        return self._node_id
+
+    @property
+    def discovery_config(self) -> dict[str, Any]:
+        """Return the config from the last discovery."""
+        return self._config
 
     @callback
     def handle_config_update(self, msg: dict[str, Any]) -> None:
@@ -224,7 +241,7 @@ class NodeRedEntity(Entity):
 
     def update_discovery_config(self, msg: dict[str, Any]) -> None:
         """Apply discovery config fields to the entity attributes."""
-        self._config = msg[CONF_CONFIG]
+        self._config: dict[str, Any] = msg[CONF_CONFIG]
         self._attr_icon = self._config.get(CONF_ICON)
         self._attr_name = self._config.get(CONF_NAME, self._default_name)
         self._attr_device_class = self._config.get(CONF_DEVICE_CLASS)
