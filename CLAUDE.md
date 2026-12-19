@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Node-RED Companion: a Home Assistant custom integration (`custom_components/nodered`, domain `nodered`) that is the HA-side counterpart of the `node-red-contrib-home-assistant-websocket` Node-RED package. Node-RED talks to it only over the HA websocket API (`nodered/*` commands); it creates/updates HA entities, registers webhooks, fires device triggers/actions, and handles conversation sentences. Supports HA 2024.5+ and contrib v0.57+. Distributed via HACS.
+Node-RED Companion: a Home Assistant custom integration (`custom_components/nodered`, domain `nodered`) that is the HA-side counterpart of the `node-red-contrib-home-assistant-websocket` Node-RED package. Node-RED talks to it only over the HA websocket API (`nodered/*` commands); it creates/updates HA entities, registers webhooks, fires device triggers/actions, and handles conversation sentences. Supports HA 2025.12+ and contrib v0.57+. Distributed via HACS.
 
 ## Commands
 

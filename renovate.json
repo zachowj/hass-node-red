@@ -10,6 +10,10 @@
     {
       "matchPackageNames": ["homeassistant", "pytest-homeassistant"],
       "groupName": "home assistant"
+    },
+    {
+      "matchFileNames": ["requirements_test_min.txt"],
+      "enabled": false
     }
   ],
   "pre-commit": {
