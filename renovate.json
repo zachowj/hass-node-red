@@ -6,9 +6,24 @@
     "python": "<3.16"
   },
   "schedule": ["* * * * 1"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The hassfest image in scripts/quality_scale",
+      "managerFilePatterns": ["/^scripts/quality_scale$/"],
+      "matchStrings": [
+        "(?<depName>ghcr\\.io/home-assistant/hassfest):(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
-      "matchPackageNames": ["homeassistant", "pytest-homeassistant"],
+      "matchPackageNames": [
+        "homeassistant",
+        "pytest-homeassistant",
+        "ghcr.io/home-assistant/hassfest"
+      ],
       "groupName": "home assistant"
     },
     {
