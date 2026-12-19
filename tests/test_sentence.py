@@ -1,14 +1,16 @@
 """Tests for sentence websocket triggers and helpers."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import sys
+import time
 import types
-from typing import Any, cast
+from typing import Any
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.nodered import sentence as sentence_mod, websocket
 from custom_components.nodered.const import DOMAIN
@@ -16,7 +18,6 @@ from custom_components.nodered.sentence import convert_recognize_result_to_dict
 from custom_components.nodered.server import async_server_contrib_versions
 from homeassistant.components.websocket_api.messages import error_message
 from homeassistant.core import HomeAssistant
-from tests.helpers import FakeConnection
 
 
 def test_convert_recognize_result_to_dict_various(
@@ -115,36 +116,29 @@ async def test_websocket_sentence_manager_none_returns_value_error(
     )
 
 
-@pytest.mark.asyncio
-@patch.dict(sys.modules)
-async def test_websocket_sentence_dynamic_response_flow(
-    hass: HomeAssistant,
-    hass_ws_client: WebSocketGenerator,
-) -> None:
-    """Dynamic response flow: trigger emits event and response delivered."""
-    # Fake manager that registers a trigger and returns a removal function
-    captured: dict[str, Any] = {}
+class FakeConversationManager:
+    """Stand in for the conversation agent manager, which fires sentence triggers."""
 
-    class FakeManager:
-        def register_trigger(self, details: Any) -> Callable[[], None]:
-            # details.trigger includes the handler; preserve it
-            captured["handler"] = details.trigger
+    def __init__(self) -> None:
+        self.handlers: list[Callable[..., Any]] = []
 
-            def remove() -> None:
-                captured["removed"] = True
+    def register_trigger(self, details: Any) -> Callable[[], None]:
+        self.handlers.append(details.trigger)
+        return lambda: self.handlers.remove(details.trigger)
 
-            return remove
+    def speak(self, trigger: int = 0) -> asyncio.Task[str]:
+        """Start a run of a registered sentence trigger."""
+        return asyncio.create_task(self.handlers[trigger]("hello", None, "dev1"))
 
-    # Provide get_agent_manager via a fake conversation submodule
+
+@pytest.fixture(name="manager")
+def manager_fixture() -> Iterator[FakeConversationManager]:
+    """Fake the conversation manager."""
+    manager = FakeConversationManager()
     agent_manager_mod = types.ModuleType(
         "homeassistant.components.conversation.agent_manager"
     )
-
-    def get_agent_manager(_hass: HomeAssistant) -> Any:
-        return FakeManager()
-
-    agent_manager_mod.get_agent_manager = get_agent_manager  # pyright: ignore[reportAttributeAccessIssue]
-
+    agent_manager_mod.get_agent_manager = lambda _hass: manager  # pyright: ignore[reportAttributeAccessIssue]
     trigger_mod = types.ModuleType("homeassistant.components.conversation.trigger")
 
     class TriggerDetails:
@@ -154,74 +148,238 @@ async def test_websocket_sentence_dynamic_response_flow(
 
     trigger_mod.TriggerDetails = TriggerDetails  # pyright: ignore[reportAttributeAccessIssue]
 
-    sys.modules["homeassistant.components.conversation.agent_manager"] = (
-        agent_manager_mod
-    )
-    sys.modules["homeassistant.components.conversation.trigger"] = trigger_mod
-
-    message_id = 123
-    websocket.register_websocket_handlers(hass)
-    client = await hass_ws_client(hass)
-
-    msg = {
-        "id": message_id,
-        "type": "nodered/sentence",
-        "server_id": "s",
-        "sentences": ["hello"],
-        "response": "Done",
-        "response_type": "dynamic",
-        "response_timeout": 1,
-    }
-
-    # register the trigger via websocket
-    await client.send_json(msg)
-    await client.receive_json()  # result_message for registration
-    assert async_server_contrib_versions(hass) == {"s": [None]}
-
-    # Confirm the manager captured the handler
-    handler = captured["handler"]
-    task = asyncio.create_task(handler("hello world", None, "dev1"))
-
-    # Ensure the event was sent and received by the websocket client
-    event = await client.receive_json()
-    assert event["type"] == "event"
-    assert event["id"] == message_id
-
-    # Now send the response via websocket_sentence_response
-    await client.send_json(
+    with patch.dict(
+        sys.modules,
         {
-            "id": 200,
-            "type": "nodered/sentence_response",
-            "response_id": message_id,
-            "response": "the answer",
+            agent_manager_mod.__name__: agent_manager_mod,
+            trigger_mod.__name__: trigger_mod,
+        },
+    ):
+        yield manager
+
+
+@pytest.fixture(name="config_entry")
+async def config_entry_fixture(hass: HomeAssistant) -> MockConfigEntry:
+    """Set up the integration."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _subscribe(client: MockHAClientWebSocket, timeout: float = 5) -> int:
+    """Add a sentence trigger with a dynamic response; return its message id."""
+    await client.send_json_auto_id(
+        {
+            "type": "nodered/sentence",
+            "server_id": "s",
+            "sentences": ["hello"],
+            "response": "Done",
+            "response_type": "dynamic",
+            "response_timeout": timeout,
         }
     )
-    await client.receive_json()  # result_message for response
-
-    # Task should complete with the response
-    result = await asyncio.wait_for(task, timeout=1)
-    assert result == "the answer"
+    result = await client.receive_json()
+    assert result["success"]
+    return result["id"]
 
 
-def test_websocket_sentence_response_not_found(
-    fake_connection: FakeConnection,
+async def _response_id(client: MockHAClientWebSocket) -> int:
+    """Receive a sentence event and return its response id."""
+    event = await client.receive_json()
+    assert event["type"] == "event"
+    return event["event"]["data"]["responseId"]
+
+
+async def _reply(
+    client: MockHAClientWebSocket, response_id: int, response: str
+) -> dict[str, Any]:
+    await client.send_json_auto_id(
+        {
+            "type": "nodered/sentence_response",
+            "response_id": response_id,
+            "response": response,
+        }
+    )
+    return await client.receive_json()
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_overlapping_runs_each_get_their_own_reply(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
 ) -> None:
-    """No matching response future: websocket_sentence_response should send error."""
-    msg = {"id": 201, "response_id": 9999, "response": "x"}
+    client = await hass_ws_client(hass)
+    await _subscribe(client)
+    assert async_server_contrib_versions(hass) == {"s": [None]}
 
-    func: Any = sentence_mod.websocket_sentence_response
-    while hasattr(func, "__wrapped__"):
-        func = cast("Any", func.__wrapped__)  # type: ignore[attr-defined]
-    # Call synchronously since function is async but quick
+    first = manager.speak()
+    first_id = await _response_id(client)
+    second = manager.speak()
+    second_id = await _response_id(client)
 
-    asyncio.get_event_loop().run_until_complete(func(None, fake_connection, msg))  # type: ignore[misc]
+    assert (await _reply(client, second_id, "two"))["success"]
+    assert (await _reply(client, first_id, "one"))["success"]
 
-    assert fake_connection.sent is not None, "No message sent"
-    assert fake_connection.sent == error_message(
-        msg["id"],
+    assert await first == "one"
+    assert await second == "two"
+
+
+async def _assert_not_found(
+    client: MockHAClientWebSocket, response_id: int, response: str
+) -> None:
+    result = await _reply(client, response_id, response)
+    assert result == error_message(
+        result["id"],
         "sentence_response_not_found",
-        f"Sentence response not found for id: {msg['response_id']}",
+        f"Sentence response not found for id: {response_id}",
         translation_domain=DOMAIN,
         translation_key="sentence_response_not_found",
-        translation_placeholders={"response_id": "9999"},
+        translation_placeholders={"response_id": str(response_id)},
     )
+
+
+async def test_response_ids_continue_across_an_entry_reload(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+    config_entry: MockConfigEntry,
+) -> None:
+    client = await hass_ws_client(hass)
+    await _subscribe(client)
+    run = manager.speak()
+    before = await _response_id(client)
+    await _reply(client, before, "ok")
+    await run
+
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    await _subscribe(client)
+    run = manager.speak(-1)
+    after = await _response_id(client)
+    await _reply(client, after, "ok")
+    await run
+
+    assert after == before + 1
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_response_ids_start_from_the_clock(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+) -> None:
+    """A Home Assistant restart doesn't start the ids over."""
+    client = await hass_ws_client(hass)
+    await _subscribe(client)
+
+    started = time.time()
+    run = manager.speak()
+    response_id = await _response_id(client)
+    await _reply(client, response_id, "ok")
+    await run
+
+    # Milliseconds, so ids from before a restart stay behind the new ones
+    assert started * 1000 - 1 <= response_id <= time.time() * 1000
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_late_reply_is_not_found_and_does_not_answer_a_later_run(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+) -> None:
+    client = await hass_ws_client(hass)
+    await _subscribe(client, timeout=0.2)
+    first = manager.speak()
+    first_id = await _response_id(client)
+    assert await first == "Done"
+
+    second = manager.speak()
+    second_id = await _response_id(client)
+    await _assert_not_found(client, first_id, "late")
+    assert (await _reply(client, second_id, "two"))["success"]
+
+    assert await second == "two"
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_overlapping_runs_that_time_out_both_fall_back(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+) -> None:
+    client = await hass_ws_client(hass)
+    await _subscribe(client, timeout=0.05)
+
+    runs = [manager.speak(), manager.speak()]
+
+    assert await asyncio.gather(*runs) == ["Done", "Done"]
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_reply_from_another_connection_is_accepted(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+) -> None:
+    trigger_client = await hass_ws_client(hass)
+    response_client = await hass_ws_client(hass)
+    await _subscribe(trigger_client)
+    run = manager.speak()
+    response_id = await _response_id(trigger_client)
+
+    assert (await _reply(response_client, response_id, "other"))["success"]
+
+    assert await run == "other"
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_connections_with_the_same_message_id_do_not_share_a_reply(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+) -> None:
+    first_client = await hass_ws_client(hass)
+    second_client = await hass_ws_client(hass)
+    # Each client numbers its own messages, so both triggers get the same id
+    assert await _subscribe(first_client) == await _subscribe(second_client)
+
+    first = manager.speak(0)
+    first_id = await _response_id(first_client)
+    second = manager.speak(1)
+    second_id = await _response_id(second_client)
+    assert (await _reply(first_client, first_id, "one"))["success"]
+    assert (await _reply(second_client, second_id, "two"))["success"]
+
+    assert await first == "one"
+    assert await second == "two"
+
+
+@pytest.mark.usefixtures("config_entry")
+@pytest.mark.parametrize("ending", ["unsubscribe", "close"])
+async def test_removing_a_trigger_makes_its_waiting_run_fall_back_at_once(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    manager: FakeConversationManager,
+    ending: str,
+) -> None:
+    client = await hass_ws_client(hass)
+    message_id = await _subscribe(client, timeout=60)
+    run = manager.speak()
+    response_id = await _response_id(client)
+
+    if ending == "unsubscribe":
+        await client.send_json_auto_id(
+            {"type": "unsubscribe_events", "subscription": message_id}
+        )
+        assert (await client.receive_json())["success"]
+    else:
+        await client.close()
+
+    async with asyncio.timeout(1):
+        assert await run == "Done"
+    assert not manager.handlers
+    await _assert_not_found(await hass_ws_client(hass), response_id, "late")
