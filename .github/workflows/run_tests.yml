@@ -37,13 +37,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - name: HACS validation
-        uses: hacs/action@main
-        with:
-          category: integration
-          ignore: brands
-      - name: Hassfest validation
-        uses: home-assistant/actions/hassfest@master
       - name: Setup Python
         uses: actions/setup-python@v7
         with:

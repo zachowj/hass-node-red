@@ -2,6 +2,7 @@ name: Push actions
 
 on:
   push:
+    branches: [main]
 
 jobs:
   validate:
