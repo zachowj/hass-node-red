@@ -33,7 +33,7 @@ class NodeRedButton(NodeRedBidirectionalEntity, ButtonEntity):
 
     component = CONF_BUTTON
 
-    def press(self) -> None:
+    async def async_press(self) -> None:
         """Handle the button press."""
         self.send_event(
             {

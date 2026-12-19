@@ -1,52 +1,64 @@
 """Tests for Node-RED button entity."""
 
-from unittest.mock import MagicMock
+import threading
+from typing import Any
 
-import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.nodered.button import NodeRedButton
-from custom_components.nodered.const import CONF_CONFIG, CONF_NODE_ID, CONF_SERVER_ID
-from homeassistant.const import CONF_ID
+from custom_components.nodered.const import DOMAIN
+from custom_components.nodered.websocket import websocket_discovery
 from homeassistant.core import HomeAssistant
 from tests.helpers import FakeConnection
 
 
-@pytest.mark.asyncio
-async def test_button_press_sends_event(
+class ThreadRecordingConnection(FakeConnection):
+    """Also record which thread each message was sent from."""
+
+    def __init__(self) -> None:
+        """Start with no messages sent."""
+        super().__init__()
+        self.threads: list[int] = []
+
+    def send_message(self, msg: dict[str, Any]) -> None:
+        """Record the sending thread."""
+        self.threads.append(threading.get_ident())
+        super().send_message(msg)
+
+
+async def test_button_press_sends_event_from_the_event_loop(
     hass: HomeAssistant,
-    fake_connection: FakeConnection,
 ) -> None:
-    """Button.press should send an automation_triggered event with the entity state."""
-    config = {CONF_ID: "m-1", CONF_SERVER_ID: "s1", CONF_NODE_ID: "n1", CONF_CONFIG: {}}
-    node = NodeRedButton(hass, config, fake_connection)
+    """Pressing sends one event, on the event loop as the connection requires."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
 
-    # Set entity id and an HA state for it
-    node.entity_id = "button.test"
-    hass.states.async_set(node.entity_id, "ok")
+    connection = ThreadRecordingConnection()
+    websocket_discovery(
+        hass,
+        connection,
+        {
+            "id": 1,
+            "type": "nodered/discovery",
+            "component": "button",
+            "server_id": "server",
+            "node_id": "node",
+            "config": {"name": "test"},
+        },
+    )
+    await hass.async_block_till_done()
+    connection.sent_history.clear()
+    connection.threads.clear()
 
-    node.press()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.test"}, blocking=True
+    )
 
-    # Verify last sent event via the convenience property
-    assert fake_connection.sent is not None, "No message sent"
-    last = fake_connection.sent
-    assert last["type"] == "event"
-    # When using the real hass, states.get returns a State object
-    assert last["event"]["data"]["entity"].state == "ok"
-    assert last["event"]["data"] is not None
-
-
-@pytest.mark.asyncio
-async def test_button_async_press_calls_press(
-    hass: HomeAssistant, fake_connection: FakeConnection
-) -> None:
-    """Async press should delegate to press() and initial state is None."""
-    config = {CONF_ID: "m-2", CONF_SERVER_ID: "s2", CONF_NODE_ID: "n2", CONF_CONFIG: {}}
-    node = NodeRedButton(hass, config, fake_connection)
-
-    # initial state should be None
-    assert node.state is None
-
-    # async_press should call press
-    node.press = MagicMock()
-    await node.async_press()
-    assert node.press.called
+    assert connection.sent["type"] == "event"
+    assert connection.sent["event"]["type"] == "automation_triggered"
+    assert connection.sent["event"]["data"]["entity"].entity_id == "button.test"
+    assert (
+        connection.sent["event"]["data"]["entity"].state
+        == hass.states.get("button.test").state
+    )
+    assert connection.threads == [threading.get_ident()]

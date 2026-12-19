@@ -1,6 +1,7 @@
 """Tests for Node-RED switch entity."""
 
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered.const import (
     CONF_CONFIG,
@@ -8,10 +9,12 @@ from custom_components.nodered.const import (
     CONF_MESSAGE,
     CONF_OUTPUT_PATH,
     DOMAIN,
+    SERVICE_TRIGGER,
 )
-from custom_components.nodered.switch import SERVICE_TRIGGER, NodeRedSwitch
+from custom_components.nodered.switch import NodeRedSwitch
 from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from tests.helpers import FakeConnection
 
 
@@ -181,16 +184,39 @@ def test_update_discovery_config_sets_custom_icon(
     assert node._attr_icon == "mdi:custom-switch"
 
 
-async def test_async_setup_entry_registers_discovery_and_service(
-    hass: HomeAssistant,
+async def test_trigger_service_sends_event_to_node_red(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
 ) -> None:
-    """Test that switch platform enables discovery and registers trigger service."""
-
-    # Setup the integration
+    """Calling nodered.trigger reaches the flow that exposed the switch."""
     config_entry = MockConfigEntry(domain=DOMAIN, data={})
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "nodered/discovery",
+            "component": "switch",
+            "server_id": "s1",
+            "node_id": "n1",
+            "config": {"name": "Flow"},
+        }
+    )
+    assert (await client.receive_json())["success"]
     await hass.async_block_till_done()
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "switch", DOMAIN, "nodered-s1-n1"
+    )
 
-    # Verify the trigger service was registered
-    assert hass.services.has_service("nodered", SERVICE_TRIGGER)
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_TRIGGER,
+        {"entity_id": entity_id, "output_path": "1", "message": {"a": 1}},
+        blocking=True,
+    )
+
+    event = (await client.receive_json())["event"]
+    assert event == {
+        "type": "automation_triggered",
+        "data": {"output_path": "1", "message": {"a": 1}},
+    }

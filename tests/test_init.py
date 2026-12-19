@@ -16,15 +16,37 @@ from custom_components.nodered import (
     PLATFORMS_LOADED,
     async_remove_config_entry_device,
 )
-from custom_components.nodered.const import CONF_VERSION, DOMAIN, WEBHOOKS
+from custom_components.nodered.const import (
+    CONF_VERSION,
+    DOMAIN,
+    SERVICE_TRIGGER,
+    WEBHOOKS,
+)
 from custom_components.nodered.entity import NodeRedEntity, generate_device_identifiers
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.setup import async_setup_component
 
 
 class DummyEntity(NodeRedEntity):  # noqa: D101
     component = "sensor"
+
+
+async def test_trigger_service_registered_without_loaded_entry(
+    hass: HomeAssistant,
+) -> None:
+    """The trigger service exists before an entry loads and after it unloads."""
+    assert await async_setup_component(hass, DOMAIN, {})
+    assert hass.services.has_service(DOMAIN, SERVICE_TRIGGER)
+
+    config_entry = MockConfigEntry(domain=DOMAIN, data={})
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.services.has_service(DOMAIN, SERVICE_TRIGGER)
 
 
 # We can pass fixtures as defined in conftest.py to tell pytest to use the fixture
