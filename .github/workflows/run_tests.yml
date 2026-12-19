@@ -61,6 +61,8 @@ jobs:
             exit 1
           fi
           python -c "import importlib.metadata as m; print('Installed HA version:', m.version('homeassistant'))"
+      - name: Type check
+        run: mypy
       - name: Run tests
         run: |
           pytest \
