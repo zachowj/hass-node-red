@@ -16,7 +16,6 @@ jobs:
       matrix:
         include:
           - name: ha-beta
-            python: "3.14"
             ha_channel: beta
             ha_version: beta
 
@@ -25,7 +24,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version-file: .python-version
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
       - name: Install base test deps
@@ -37,7 +36,8 @@ jobs:
         run: |
           set -e
           echo "Channel: $HA_CHANNEL  Version: $HA_VERSION"
-          uv pip install --system --pre homeassistant
+          # pytest-homeassistant pins its matching Home Assistant, so upgrade it
+          uv pip install --system --prerelease=allow --upgrade-package pytest-homeassistant --upgrade-package homeassistant pytest-homeassistant
           python -c "import importlib.metadata as m; print('Installed HA version:', m.version('homeassistant'))"
       - name: Run tests
         run: |

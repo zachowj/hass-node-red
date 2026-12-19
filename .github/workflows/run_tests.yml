@@ -34,7 +34,6 @@ jobs:
           #   ha_version: "2024.5.0"
           #   phac_version: "0.13.120"
           - name: ha-latest
-            python: "3.14"
             ha_channel: latest
             ha_version: latest
 
@@ -51,6 +50,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          python-version-file: ${{ !matrix.python && '.python-version' || '' }}
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
       - name: Install base test deps
@@ -71,7 +71,7 @@ jobs:
               uv pip install --system --force-reinstall "pytest-homeassistant-custom-component==${PHAC_VERSION}"
             fi
           elif [ "$HA_CHANNEL" = "latest" ]; then
-            uv pip install --system homeassistant
+            echo "Using the Home Assistant that requirements_test.txt pins"
           else
             echo "Unknown HA_CHANNEL: $HA_CHANNEL" >&2
             exit 1

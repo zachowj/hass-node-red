@@ -1,8 +1,8 @@
 """Tests for Node-RED select entity."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered import select
 from custom_components.nodered.const import DOMAIN

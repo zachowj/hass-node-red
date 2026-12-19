@@ -8,7 +8,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered import sentence as sentence_mod, websocket
 from custom_components.nodered.sentence import convert_recognize_result_to_dict

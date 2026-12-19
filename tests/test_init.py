@@ -7,8 +7,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 # Relative imports for the module under test and helpers
 from custom_components.nodered import (
@@ -29,7 +29,7 @@ class DummyEntity(NodeRedEntity):  # noqa: D101
 
 # We can pass fixtures as defined in conftest.py to tell pytest to use the fixture
 # for a given test. We can also leverage fixtures and mocks that are available in
-# Home Assistant using the pytest_homeassistant_custom_component plugin.
+# Home Assistant using the pytest_homeassistant plugin.
 # Assertions allow you to verify that the return value of whatever is on the left
 async def test_setup_unload_and_reload_entry(hass: HomeAssistant) -> None:
     """Test entry setup, reload, and unload using HA lifecycle."""
