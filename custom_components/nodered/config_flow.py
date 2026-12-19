@@ -7,15 +7,10 @@ from homeassistant import config_entries
 from .const import DOMAIN
 
 
-@config_entries.HANDLERS.register(DOMAIN)
-class NodeRedFlowHandler(config_entries.ConfigFlow):
+class NodeRedFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow for Node-RED."""
 
     VERSION = 1
-
-    def __init__(self) -> None:
-        """Initialize."""
-        self._errors: dict[str, str] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
