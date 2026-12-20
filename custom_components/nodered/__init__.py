@@ -16,7 +16,11 @@ from homeassistant.helpers.entity_registry import async_entries_for_device, asyn
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_VERSION, DOMAIN, DOMAIN_DATA, STARTUP_MESSAGE
-from .discovery import PLATFORMS_LOADED, SUPPORTED_COMPONENTS
+from .discovery import (
+    PLATFORMS_LOADED,
+    SUPPORTED_COMPONENTS,
+    async_unregister_platforms,
+)
 from .services import async_setup_services
 from .subscriptions import async_close_all, async_open
 from .version import __version__
@@ -54,6 +58,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Handle removal of an entry."""
+    # Before the platforms, as discoveries can arrive while they unload
+    async_unregister_platforms(hass)
     unloaded = all(
         await asyncio.gather(
             *[
