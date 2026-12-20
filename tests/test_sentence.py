@@ -81,19 +81,9 @@ async def test_websocket_sentence_manager_none_returns_value_error(
 
     agent_manager_mod.get_agent_manager = get_agent_manager  # pyright: ignore[reportAttributeAccessIssue]
 
-    trigger_mod = types.ModuleType("homeassistant.components.conversation.trigger")
-
-    class TriggerDetails:
-        def __init__(self, sentences: list[str], trigger: Any) -> None:
-            self.sentences = sentences
-            self.trigger = trigger
-
-    trigger_mod.TriggerDetails = TriggerDetails  # pyright: ignore[reportAttributeAccessIssue]
-
     sys.modules["homeassistant.components.conversation.agent_manager"] = (
         agent_manager_mod
     )
-    sys.modules["homeassistant.components.conversation.trigger"] = trigger_mod
 
     websocket.register_websocket_handlers(hass)
     client = await hass_ws_client(hass)

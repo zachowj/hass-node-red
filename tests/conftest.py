@@ -83,22 +83,7 @@ def manager_fixture() -> Iterator[FakeConversationManager]:
         "homeassistant.components.conversation.agent_manager"
     )
     agent_manager_mod.get_agent_manager = lambda _hass: manager  # pyright: ignore[reportAttributeAccessIssue]
-    trigger_mod = types.ModuleType("homeassistant.components.conversation.trigger")
-
-    class TriggerDetails:
-        def __init__(self, sentences: list[str], trigger: Any) -> None:
-            self.sentences = sentences
-            self.trigger = trigger
-
-    trigger_mod.TriggerDetails = TriggerDetails  # pyright: ignore[reportAttributeAccessIssue]
-
-    with patch.dict(
-        sys.modules,
-        {
-            agent_manager_mod.__name__: agent_manager_mod,
-            trigger_mod.__name__: trigger_mod,
-        },
-    ):
+    with patch.dict(sys.modules, {agent_manager_mod.__name__: agent_manager_mod}):
         yield manager
 
 

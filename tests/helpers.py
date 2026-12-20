@@ -164,9 +164,11 @@ class FakeConversationManager:
     def __init__(self) -> None:
         self.handlers: list[Callable[..., Any]] = []
 
-    def register_trigger(self, details: Any) -> Callable[[], None]:
-        self.handlers.append(details.trigger)
-        return lambda: self.handlers.remove(details.trigger)
+    def register_trigger(
+        self, sentences: list[str], trigger: Callable[..., Any]
+    ) -> Callable[[], None]:
+        self.handlers.append(trigger)
+        return lambda: self.handlers.remove(trigger)
 
     def speak(self, trigger: int = 0) -> asyncio.Task[str]:
         """Start a run of a registered sentence trigger."""

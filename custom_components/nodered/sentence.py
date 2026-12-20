@@ -127,23 +127,7 @@ async def websocket_sentence(
             )
             return
 
-        # Try to use TriggerDetails for backwards compatibility with HA < 2026.3
-        try:
-            from homeassistant.components.conversation.trigger import TriggerDetails  # noqa: PLC0415  # type: ignore[attr-defined]
-
-            # log that we’re on the older API and are using the backwards‑compatible
-            # TriggerDetails “fallback” path
-            _LOGGER.debug(
-                "Using TriggerDetails compatibility layer for sentence trigger "
-                "(fallback for HA < 2026.3)"
-            )
-            # Older signature, which takes the one TriggerDetails
-            _remove_trigger = manager.register_trigger(  # type: ignore[call-arg]
-                TriggerDetails(sentences, handle_trigger)
-            )
-        except ImportError:
-            # TriggerDetails removed in HA 2026.3+, use new API
-            _remove_trigger = manager.register_trigger(sentences, handle_trigger)
+        _remove_trigger = manager.register_trigger(sentences, handle_trigger)
     except ValueError as err:
         connection.send_message(error_message(message_id, "value_error", str(err)))
         return
