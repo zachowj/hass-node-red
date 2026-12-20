@@ -1,9 +1,8 @@
 # Tests on the oldest Home Assistant that hacs.json allows. Change the two together,
 # along with the matrix entry in .github/workflows/run_tests.yml.
-homeassistant==2025.12.0
+homeassistant==2026.4.0
 # The newer pytest-homeassistant package doesn't go back this far
-pytest-homeassistant-custom-component==0.13.298
+pytest-homeassistant-custom-component==0.13.321
 # The conversation integration's own requirements, which the sentence tests load
 hassil==3.5.0
-home-assistant-intents==2025.12.2
-pycares<5
+home-assistant-intents==2026.3.24
