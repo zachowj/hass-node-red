@@ -15,8 +15,6 @@ CONTRIB_MIN_VERSION_NO_ECHO = "0.84.0"
 # How long to wait for an echo before forgetting the value sent
 ECHO_TIMEOUT = 5
 
-ISSUE_URL = "https://github.com/zachowj/hass-node-red/issues"
-
 # Home Assistant limits any state to 255 characters
 HA_MAX_STATE_LENGTH = 255
 
@@ -61,16 +59,3 @@ EVENT_ENTITY_SYNC = "entity_sync"
 EVENT_VALUE_CHANGE = "value_change"
 
 SERVICE_TRIGGER = "trigger"
-
-# Defaults
-NAME = "Node-RED Companion"
-
-STARTUP_MESSAGE = f"""
--------------------------------------------------------------------
-{NAME}
-Version: {VERSION}
-This is a custom integration!
-If you have any issues with this you need to open an issue here:
-{ISSUE_URL}
--------------------------------------------------------------------
-"""
