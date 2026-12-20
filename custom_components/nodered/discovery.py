@@ -73,6 +73,16 @@ def async_register_platform(
 
 
 @callback
+def async_unregister_platforms(hass: HomeAssistant) -> None:
+    """Refuse to create entities, as the platforms are about to unload.
+
+    An entity added to an unloaded platform is never removed, and blocks its
+    unique ID until Home Assistant restarts or the entry is disabled.
+    """
+    hass.data[DOMAIN_DATA].pop(DISCOVERY_PLATFORMS, None)
+
+
+@callback
 def async_register_entity(hass: HomeAssistant, entity: NodeRedEntity) -> CALLBACK_TYPE:
     """Route Node-RED messages for this entity's node to it."""
     entities = hass.data.setdefault(DOMAIN_DATA, {}).setdefault(ENTITIES, {})

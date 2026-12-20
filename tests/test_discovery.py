@@ -1,7 +1,7 @@
 """Tests for discovery logic."""
 
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pytest_homeassistant.common import (
@@ -27,6 +27,7 @@ from custom_components.nodered.discovery import (
     async_register_entity,
     async_register_platform,
 )
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -160,6 +161,55 @@ async def test_discover_not_loaded_reply(
         "translation_domain": DOMAIN,
         **expected,
     }
+
+
+async def test_discover_during_unload_is_refused(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A node discovered while platforms unload can be created after a reload.
+
+    An entity added to an unloaded platform is never removed, and blocks its
+    unique ID in every later load.
+    """
+    entry = await _setup_entry(hass)
+    client = await hass_ws_client(hass)
+    discovery = {
+        "type": "nodered/discovery",
+        "component": "switch",
+        "server_id": "srv",
+        "node_id": "node",
+        "state": True,
+        "config": {"name": "Late"},
+    }
+    replies: list[dict[str, Any]] = []
+    unload_platform = hass.config_entries.async_forward_entry_unload
+
+    async def unload_then_discover(entry: ConfigEntry, platform: str) -> bool:
+        result = await unload_platform(entry, platform)
+        if platform == "switch":
+            await client.send_json_auto_id(discovery)
+            replies.append(await client.receive_json())
+        return result
+
+    with patch.object(
+        hass.config_entries, "async_forward_entry_unload", unload_then_discover
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await client.send_json_auto_id(discovery)
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    assert "does not generate unique IDs" not in caplog.text
+    state = hass.states.get("switch.late")
+    assert state is not None
+    assert state.state == "on"
+    assert [reply["error"]["translation_key"] for reply in replies] == [
+        "platform_not_loaded"
+    ]
 
 
 async def test_discover_platform_error_is_raised(hass: HomeAssistant) -> None:
