@@ -15,8 +15,11 @@ from custom_components.nodered import sentence as sentence_mod, websocket
 from custom_components.nodered.const import DOMAIN
 from custom_components.nodered.sentence import convert_recognize_result_to_dict
 from custom_components.nodered.server import async_server_contrib_versions
+from homeassistant.components import conversation
 from homeassistant.components.websocket_api.messages import error_message
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.setup import async_setup_component
 from tests.helpers import FakeConversationManager
 
 
@@ -331,3 +334,57 @@ async def test_removing_a_trigger_makes_its_waiting_run_fall_back_at_once(
         assert await run == "Done"
     assert not manager.handlers
     await _assert_not_found(await hass_ws_client(hass), response_id, "late")
+
+
+@pytest.mark.usefixtures("config_entry")
+@pytest.mark.parametrize("from_satellite", [False, True])
+async def test_sentence_trigger_sends_spoken_text_and_device(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+    from_satellite: bool,
+) -> None:
+    """A sentence heard by Assist reaches Node-RED as text, with its device."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    client = await hass_ws_client(hass)
+
+    device_id: str | None = "dev1"
+    satellite_id: str | None = None
+    if from_satellite:
+        # The satellite's device wins over the one the request came from
+        entry = MockConfigEntry(domain="test")
+        entry.add_to_hass(hass)
+        device = device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={("test", "satellite")}
+        )
+        satellite_id = entity_registry.async_get_or_create(
+            "assist_satellite", "test", "satellite", device_id=device.id
+        ).entity_id
+
+    await client.send_json(
+        {
+            "id": 5,
+            "type": "nodered/sentence",
+            "server_id": "s",
+            "sentences": ["test {thing}"],
+            "response": "Done",
+        }
+    )
+    assert (await client.receive_json())["success"]
+
+    await conversation.async_converse(
+        hass,
+        "test one",
+        None,
+        Context(),
+        device_id="dev1",
+        satellite_id=satellite_id,
+    )
+    data = (await client.receive_json())["event"]["data"]
+
+    if from_satellite:
+        device_id = device.id
+    assert data["sentence"] == "test one"
+    assert data["deviceId"] == device_id

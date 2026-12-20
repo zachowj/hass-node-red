@@ -2,3 +2,7 @@ pytest-homeassistant==2026.12.2
 pytest-cov
 pytest-timeout
 hassil
+# The conversation integration's own requirements, which the sentence tests load.
+# Match its manifest.json in the Home Assistant that pytest-homeassistant installs
+gazetteer-matcher==1.1.0
+home-assistant-intents==2026.12.1

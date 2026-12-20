@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import Callable, Hashable
 import contextlib
 import copy
+from types import SimpleNamespace
 from typing import Any
 
 from pytest_homeassistant.common import MockConfigEntry
@@ -141,6 +142,11 @@ class FakeConnection(ActiveConnection):
         return name
 
 
+def user_input(text: str) -> Any:
+    """Return what a sentence trigger reads from a ConversationInput."""
+    return SimpleNamespace(text=text, device_id="dev1", satellite_id=None)
+
+
 class FakeConversationManager:
     """Stand in for the conversation agent manager, which fires sentence triggers."""
 
@@ -153,7 +159,7 @@ class FakeConversationManager:
 
     def speak(self, trigger: int = 0) -> asyncio.Task[str]:
         """Start a run of a registered sentence trigger."""
-        return asyncio.create_task(self.handlers[trigger]("hello", None, "dev1"))
+        return asyncio.create_task(self.handlers[trigger](user_input("hello"), None))
 
 
 def create_device_with_entity(
