@@ -58,7 +58,14 @@ jobs:
             --durations=10 \
             -n auto \
             --cov custom_components.nodered \
+            --cov-report=xml \
             -o console_output_style=count \
             -p no:sugar \
             tests
-
+      - name: Upload coverage to Codecov
+        if: matrix.name == 'ha-latest'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          fail_ci_if_error: false
