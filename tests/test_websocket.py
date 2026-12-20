@@ -37,7 +37,7 @@ from homeassistant.components.websocket_api.messages import (
 from homeassistant.const import CONF_STATE, CONF_TYPE
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from tests.helpers import FakeConnection, create_device_with_entity
+from tests.helpers import FakeConnection, add_entry_with_data, create_device_with_entity
 
 
 @pytest.mark.asyncio
@@ -396,6 +396,7 @@ async def test_websocket_webhook_register_handle_and_remove(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     """Register a webhook and ensure requests forward to the websocket connection."""
+    add_entry_with_data(hass)
     # Capture handler during registration instead of inspecting hass.data
     captured: dict[str, Any] = {}
 
@@ -479,6 +480,7 @@ async def test_webhook_allowed_methods_valid(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     """Providing valid allowed methods should be normalized to uppercase and passed to register."""
+    add_entry_with_data(hass)
     captured: dict[str, Any] = {}
 
     def fake_register(
@@ -554,6 +556,7 @@ async def test_websocket_webhook_register_value_error(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     """Simulate registration failure when webhook async register raises ValueError."""
+    add_entry_with_data(hass)
 
     def fake_register(
         _hass2: HomeAssistant,
@@ -596,6 +599,8 @@ async def test_websocket_device_trigger_success_and_errors(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     # Success path
+    add_entry_with_data(hass)
+
     async def fake_validate(_hass2: Any, config: Any) -> list[Any]:
         return [config]
 
@@ -691,6 +696,7 @@ async def test_websocket_device_trigger_remove_on_connection_close(
     hass: HomeAssistant,
 ) -> None:
     """When the websocket connection is closed, the device trigger removal callback should be called."""
+    add_entry_with_data(hass)
     captured: dict[str, Any] = {"removed": False}
 
     async def fake_validate(_hass2: HomeAssistant, config: Any) -> list[Any]:
@@ -855,6 +861,7 @@ async def test_websocket_device_trigger_attach_failure(
     hass: HomeAssistant,
 ) -> None:
     """A trigger that fails to attach replies an error and stores no subscription."""
+    add_entry_with_data(hass)
     mock_validate.side_effect = lambda _hass, config: config
 
     func: Any = websocket_device_trigger

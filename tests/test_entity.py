@@ -22,10 +22,8 @@ from custom_components.nodered.const import (
     CONF_REMOVE,
     CONF_SERVER_ID,
     DOMAIN,
-    DOMAIN_DATA,
 )
 from custom_components.nodered.discovery import (
-    ALREADY_DISCOVERED,
     async_discover,
     async_get_entity,
     async_register_entity,
@@ -51,7 +49,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 
 class DummyEntity(NodeRedEntity):
@@ -151,6 +149,7 @@ def test_handle_lost_connection_marks_unavailable(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Lost connection still forces unavailable."""
+    add_entry_with_data(hass)
     ent = BidirectionalEntity(
         hass,
         {CONF_ID: 1, CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}},
@@ -238,6 +237,7 @@ async def test_handle_discovery_update_bidirectional_sets_connection_subscriptio
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Re-discovery moves the subscription, so the old connection can close."""
+    add_entry_with_data(hass)
     old_connection = FakeConnection()
     ent = BidirectionalEntity(
         hass,
@@ -258,6 +258,7 @@ async def test_removed_bidirectional_entity_drops_its_subscription(
     hass: HomeAssistant, fake_connection: FakeConnection, taken_over: bool
 ) -> None:
     """Removing the entity drops its subscription, unless another took it over."""
+    add_entry_with_data(hass)
     ent = BidirectionalEntity(
         hass,
         {CONF_ID: "msg-0", CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}},
@@ -367,6 +368,7 @@ def test_bidirectional_sends_events_on_its_discovery_message(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Events go to the connection and message id that discovered the entity."""
+    add_entry_with_data(hass)
     config = {CONF_ID: 7, CONF_SERVER_ID: "s1", CONF_NODE_ID: "n1", "config": {}}
 
     BidirectionalEntity(hass, config, fake_connection).send_event({"a": 1})
@@ -378,13 +380,12 @@ async def test_async_setup_discovery_adds_entity(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Ensure a discovery for the class's component adds a new entity."""
-    config_entry = MockConfigEntry(domain=DOMAIN)
+    config_entry = add_entry_with_data(hass)
     added: list[Entity] = []
 
     def add_entities(entities: list[Entity], _update_before_add: bool = False) -> None:
         added.extend(entities)
 
-    hass.data[DOMAIN_DATA] = {}
     async_setup_discovery(hass, config_entry, BidirectionalEntity, add_entities)  # pyright: ignore[reportArgumentType]
     config = {
         CONF_ID: "msg-1",
@@ -573,6 +574,7 @@ def test_init_calls_update_methods(
 
 async def test_async_added_to_hass_registers_entity(hass: HomeAssistant) -> None:
     """Test that async_added_to_hass routes the node's messages to the entity."""
+    add_entry_with_data(hass)
     ent = DummyEntity(
         hass, {CONF_SERVER_ID: "srv-add", CONF_NODE_ID: "node-add", CONF_CONFIG: {}}
     )
@@ -589,14 +591,15 @@ async def test_aborted_add_unregisters_entity_and_forgets_discovery(
     ent = DummyEntity(
         hass, {CONF_SERVER_ID: "srv-rm", CONF_NODE_ID: "node-rm", CONF_CONFIG: {}}
     )
-    hass.data.setdefault(DOMAIN_DATA, {})[ALREADY_DISCOVERED] = {ent.unique_id}
+    entry = add_entry_with_data(hass)
+    entry.runtime_data.already_discovered.add(ent.unique_id)
     await ent.async_added_to_hass()
 
     # HA 2026.10+ aborts the add when the first state write fails
     ent.add_to_platform_abort()
 
     assert async_get_entity(hass, "srv-rm", "node-rm") is None
-    assert ent.unique_id not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert ent.unique_id not in entry.runtime_data.already_discovered
 
 
 async def test_add_aborted_before_added_forgets_discovery(
@@ -604,17 +607,19 @@ async def test_add_aborted_before_added_forgets_discovery(
 ) -> None:
     """Ensure the hash is forgotten when the add aborts before it is added."""
     ent = DummyEntity(hass, {CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}})
-    hass.data.setdefault(DOMAIN_DATA, {})[ALREADY_DISCOVERED] = {ent.unique_id}
+    entry = add_entry_with_data(hass)
+    entry.runtime_data.already_discovered.add(ent.unique_id)
 
     ent.add_to_platform_abort()
 
-    assert ent.unique_id not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert ent.unique_id not in entry.runtime_data.already_discovered
 
 
 async def test_removing_old_entity_keeps_replacement_registered(
     hass: HomeAssistant,
 ) -> None:
     """Ensure removing an old entity leaves its replacement registered."""
+    add_entry_with_data(hass)
     config = {CONF_SERVER_ID: "srv-new", CONF_NODE_ID: "node-new", CONF_CONFIG: {}}
     old = DummyEntity(hass, config)
     new = DummyEntity(hass, config)

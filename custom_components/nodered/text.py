@@ -3,11 +3,11 @@
 from typing import Any
 
 from homeassistant.components.text import RestoreText, TextMode
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_TEXT, HA_MAX_STATE_LENGTH
+from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 # Nothing polls, and actions only queue a message to Node-RED
@@ -26,7 +26,7 @@ DEFAULT_MIN_LENGTH = 0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the text platform."""

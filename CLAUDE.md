@@ -24,12 +24,12 @@ CI also runs HACS and hassfest validation. Commits follow Conventional Commits; 
 
 ## Architecture
 
-**Setup** (`__init__.py`): `async_setup` registers the services (`services.py`), which exist whether or not an entry is loaded. `async_setup_entry` forwards all platforms in `discovery.SUPPORTED_COMPONENTS`, registers the websocket commands (`websocket.register_websocket_handlers`), and fires a `nodered` bus event (`loaded`/`unloaded`). Runtime state lives in `hass.data[DOMAIN_DATA]`.
+**Setup** (`__init__.py`): `async_setup` registers the services (`services.py`), which exist whether or not an entry is loaded. `async_setup_entry` forwards all platforms in `discovery.SUPPORTED_COMPONENTS`, registers the websocket commands (`websocket.register_websocket_handlers`), and fires a `nodered` bus event (`loaded`/`unloaded`). Runtime state lives in the entry's `runtime_data` (`NodeRedData` in `data.py`; `async_get_data` finds it from `hass`). Only what must survive a reload of the entry stays in `hass.data`: contrib versions and server connections, as the websocket connections outlive it, and the sentence response id counter.
 
-**Discovery / entity routing** (`discovery.py`) — no dispatcher signals; it is a direct registry in `hass.data[DOMAIN_DATA]`:
-- Each platform's `async_setup_entry` calls `entity.async_setup_discovery(...)`, which registers a `discover` callback per component under `DISCOVERY_PLATFORMS`.
-- `nodered/discovery` → `async_discover`: the entity key is `nodered-{server_id}-{node_id}` (also the `unique_id`). First message creates the entity via the platform callback and records the key in `ALREADY_DISCOVERED`; later messages call `entity.handle_discovery_update` (config/device-info updates, or `remove`).
-- Entities register themselves in `ENTITIES` on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` look entities up there via `async_get_entity`.
+**Discovery / entity routing** (`discovery.py`) — no dispatcher signals; it is a direct registry in `NodeRedData`:
+- Each platform's `async_setup_entry` calls `entity.async_setup_discovery(...)`, which registers a `discover` callback per component in `discovery_platforms`.
+- `nodered/discovery` → `async_discover`: the entity key is `nodered-{server_id}-{node_id}` (also the `unique_id`). First message creates the entity via the platform callback and records the key in `already_discovered`; later messages call `entity.handle_discovery_update` (config/device-info updates, or `remove`).
+- Entities register themselves in `entities` on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` look entities up there via `async_get_entity`.
 - On removal (including an aborted add), the entity forgets its discovery key so a later discovery recreates it.
 
 **Entities** (`entity.py`): three-level hierarchy; every concrete class must set `component` (the `CONF_*` constant) or `__init__` raises `TypeError`.

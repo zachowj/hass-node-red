@@ -29,8 +29,8 @@ rules:
     status: done
     comment: The device name is removed from the start of Node-RED's names, so existing names stay the same. Not set on entities where Home Assistant keeps a name from the user that setting it would lose (`compat_name`).
   runtime-data:
-    status: todo
-    comment: Shared state lives in `hass.data`.
+    status: done
+    comment: Only what must survive a reload stays in `hass.data`, such as the contrib version on each open websocket connection.
   test-before-configure:
     status: exempt
     comment: Node-RED connects to Home Assistant; the config flow has nothing to connect to.

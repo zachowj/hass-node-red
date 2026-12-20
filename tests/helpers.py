@@ -18,6 +18,7 @@ from typing import Any
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.nodered.const import CONF_CONTRIB_VERSION, DOMAIN
+from custom_components.nodered.data import NodeRedData
 from custom_components.nodered.websocket import websocket_version
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import (
@@ -25,6 +26,7 @@ from homeassistant.components.websocket_api.messages import (
     event_message,
     result_message,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
@@ -145,6 +147,15 @@ class FakeConnection(ActiveConnection):
 def user_input(text: str) -> Any:
     """Return what a sentence trigger reads from a ConversationInput."""
     return SimpleNamespace(text=text, device_id="dev1", satellite_id=None)
+
+
+def add_entry_with_data(hass: HomeAssistant) -> MockConfigEntry:
+    """Add a loaded entry with empty runtime data, without its platforms."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    entry.runtime_data = NodeRedData()
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    return entry
 
 
 class FakeConversationManager:

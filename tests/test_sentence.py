@@ -20,7 +20,7 @@ from homeassistant.components.websocket_api.messages import error_message
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
-from tests.helpers import FakeConversationManager
+from tests.helpers import FakeConversationManager, add_entry_with_data
 
 
 def test_convert_recognize_result_to_dict_various(
@@ -69,6 +69,7 @@ async def test_websocket_sentence_manager_none_returns_value_error(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     """When get_agent_manager returns None, websocket_sentence should send value_error."""
+    add_entry_with_data(hass)
 
     # Simulate manager missing by creating fake conversation submodules
     agent_manager_mod = types.ModuleType(

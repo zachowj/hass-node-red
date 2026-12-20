@@ -6,7 +6,7 @@ from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.number import NodeRedNumber
 from homeassistant.const import CONF_ICON, CONF_ID
 from homeassistant.core import HomeAssistant
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 # Constants for test values
 MIN_VALUE = 10
@@ -25,6 +25,7 @@ def test_update_config_sets_number_specific_attributes(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """update_config sets number-specific attributes from a config message."""
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "id-1",
         "server_id": "s1",
@@ -64,6 +65,7 @@ def test_update_config_handles_partial_config(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """update_config should handle partial config updates gracefully."""
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "id-2",
         "server_id": "s1",
@@ -102,6 +104,7 @@ def test_update_config_handles_empty_config(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """update_config should handle empty config gracefully."""
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "id-3",
         "server_id": "s1",
@@ -134,6 +137,7 @@ def test_update_discovery_config_sets_number_attributes(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """update_discovery_config sets number-specific attributes from discovery config."""
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "id-4",
         "server_id": "s4",

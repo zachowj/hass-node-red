@@ -13,12 +13,12 @@ from homeassistant.components.number.const import (
     NumberMode,
 )
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CONFIG, CONF_NUMBER
+from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, async_setup_discovery
 
 # Nothing polls, and actions only queue a message to Node-RED
@@ -34,7 +34,7 @@ CONF_MODE = "mode"
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the number platform."""

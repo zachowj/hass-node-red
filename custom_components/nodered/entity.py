@@ -62,8 +62,9 @@ from .utils import async_get_device, contrib_echoes_value_change
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+    from .data import NodeRedConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -833,7 +834,7 @@ def reject_null_state(msg: dict[str, Any]) -> None:
 @callback
 def async_setup_discovery(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     entity_class: type[NodeRedEntity],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -850,7 +851,7 @@ def async_setup_discovery(
         async_add_entities([entity])
 
     config_entry.async_on_unload(
-        async_register_platform(hass, entity_class.component, discover)
+        async_register_platform(config_entry, entity_class.component, discover)
     )
 
 

@@ -10,12 +10,10 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 # Relative imports for the module under test and helpers
-from custom_components.nodered import (
-    DOMAIN_DATA,
-    PLATFORMS_LOADED,
-    async_remove_config_entry_device,
-)
+from custom_components.nodered import async_remove_config_entry_device
 from custom_components.nodered.const import CONF_VERSION, DOMAIN, SERVICE_TRIGGER
+from custom_components.nodered.data import async_get_data
+from custom_components.nodered.discovery import SUPPORTED_COMPONENTS
 from custom_components.nodered.entity import NodeRedEntity, generate_device_identifiers
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -56,19 +54,19 @@ async def test_setup_unload_and_reload_entry(hass: HomeAssistant) -> None:
     setup_result = await hass.config_entries.async_setup(config_entry.entry_id)
     assert setup_result
     assert config_entry.state == ConfigEntryState.LOADED
-    assert DOMAIN_DATA in hass.data
+    assert async_get_data(hass) is not None
 
     # Simulate reload
     result = await hass.config_entries.async_reload(config_entry.entry_id)
     assert result is True
     assert config_entry.state == ConfigEntryState.LOADED
-    assert DOMAIN_DATA in hass.data
+    assert async_get_data(hass) is not None
 
     # Simulate unload
     result = await hass.config_entries.async_unload(config_entry.entry_id)
     assert result
     assert config_entry.state == ConfigEntryState.NOT_LOADED
-    assert DOMAIN_DATA not in hass.data
+    assert async_get_data(hass) is None
 
 
 @pytest.mark.asyncio
@@ -85,11 +83,10 @@ async def test_async_setup_entry_invokes_start_and_registers(
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
-    # Verify domain data was initialized
-    assert DOMAIN_DATA in hass.data
-    # Verify platforms were loaded
-    assert PLATFORMS_LOADED in hass.data[DOMAIN_DATA]
-    assert len(hass.data[DOMAIN_DATA][PLATFORMS_LOADED]) > 0
+    # Verify every platform registered itself
+    assert set(config_entry.runtime_data.discovery_platforms) == set(
+        SUPPORTED_COMPONENTS
+    )
 
 
 @pytest.mark.asyncio
@@ -105,14 +102,14 @@ async def test_async_unload_entry_stops_discovery_and_cleans_data(
     await hass.async_block_till_done()
 
     # Verify data is present
-    assert DOMAIN_DATA in hass.data
+    assert async_get_data(hass) is not None
 
     # Unload the integration
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     await hass.async_block_till_done()
 
     # Verify cleanup happened
-    assert DOMAIN_DATA not in hass.data
+    assert async_get_data(hass) is None
 
 
 @pytest.mark.asyncio
@@ -148,8 +145,7 @@ async def test_async_unload_entry_partial_failure(
 
         # Should return False when any platform fails
         assert result is False
-        # Domain data should remain since unload failed
-        assert DOMAIN_DATA in hass.data
+        assert config_entry.state is ConfigEntryState.FAILED_UNLOAD
 
 
 @pytest.mark.asyncio
@@ -196,7 +192,7 @@ async def test_async_unload_entry_empty_platforms(hass: HomeAssistant) -> None:
 
     # Should still succeed even with no entities/platforms
     assert result is True
-    assert DOMAIN_DATA not in hass.data
+    assert async_get_data(hass) is None
 
 
 @pytest.mark.asyncio

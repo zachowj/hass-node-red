@@ -11,7 +11,7 @@ from custom_components.nodered.text import NodeRedText
 from homeassistant.components.text import TextExtraStoredData, TextMode
 from homeassistant.const import CONF_ICON, CONF_ID
 from homeassistant.core import HomeAssistant
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 # Test constants to avoid magic numbers in assertions
 RESTORED_NATIVE_MAX = 7
@@ -24,6 +24,7 @@ def test_update_entity_state_coerces_to_string(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Text entity should coerce incoming state to a string."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "id-1",
         "server_id": "s1",
@@ -46,6 +47,7 @@ async def test_async_added_to_hass_restores_value_not_limits(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """async_added_to_hass restores the value but keeps the discovery limits."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "id-restore",
         "server_id": "s1",
@@ -74,6 +76,7 @@ async def test_async_added_to_hass_handles_none_gracefully(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """async_added_to_hass should handle no last data without raising."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "id-no-restore",
         "server_id": "s1",
@@ -95,6 +98,7 @@ def test_update_discovery_config_applies_defaults(
     fake_connection: FakeConnection,
 ) -> None:
     """update_discovery_config should set default discovery values when not provided."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "id-defaults",
         "server_id": "s1",
@@ -116,6 +120,7 @@ def test_update_discovery_config_applies_custom_values(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """update_discovery_config should read and apply configuration values."""
+    add_entry_with_data(hass)
     custom_cfg: dict[str, Any] = {
         CONF_ID: "id-custom",
         "server_id": "s1",
@@ -165,6 +170,7 @@ def test_invalid_value_is_rejected(
     error: str,
 ) -> None:
     """A value Home Assistant would reject is kept as is and fails validation."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "id-invalid",
         "server_id": "s1",
@@ -184,6 +190,7 @@ def test_update_discovery_config_clamps_to_ha_max_length(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Discovery config should clamp max length to Home Assistant limit."""
+    add_entry_with_data(hass)
     custom_cfg: dict[str, Any] = {
         CONF_ID: "id-clamp",
         "server_id": "s1",

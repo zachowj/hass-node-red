@@ -4,13 +4,13 @@ import logging
 from typing import Any
 
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_STATE, CONF_TYPE, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import ToggleEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_DATA, CONF_MESSAGE, CONF_OUTPUT_PATH, CONF_SWITCH
+from .data import NodeRedConfigEntry
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 
 # Nothing polls, and actions only queue a message to Node-RED
@@ -27,7 +27,7 @@ TYPE_DEVICE_TRIGGER = "device_trigger"
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Switch platform."""

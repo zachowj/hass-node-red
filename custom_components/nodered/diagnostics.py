@@ -3,13 +3,12 @@
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_ENTITY_PICTURE, CONTRIB_VERSION_DATA, DOMAIN_DATA, VERSION
-from .discovery import ENTITIES
+from .const import CONF_ENTITY_PICTURE, CONTRIB_VERSION_DATA, VERSION
+from .data import NodeRedConfigEntry, NodeRedData, async_get_data
 from .entity import NodeRedEntity
 from .server import async_server_contrib_versions
 from .subscriptions import async_count_webhooks
@@ -19,11 +18,11 @@ REDACT_CONFIG = {CONF_ENTITY_PICTURE}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: NodeRedConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for the config entry."""
-    data = hass.data.get(DOMAIN_DATA, {})
-    entities: list[NodeRedEntity] = list(data.get(ENTITIES, {}).values())
+    data = async_get_data(hass) or NodeRedData()
+    entities = list(data.entities.values())
     servers: dict[str, dict[str, Any]] = {
         server_id: _server_as_dict(server_id, versions)
         for server_id, versions in async_server_contrib_versions(hass).items()

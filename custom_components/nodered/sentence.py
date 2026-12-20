@@ -23,8 +23,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import CONF_SERVER_ID, DOMAIN
+from .data import async_require_data
 from .server import async_track_server
-from .subscriptions import async_raise_if_unloaded, async_resolve, async_subscribe
+from .subscriptions import async_resolve, async_subscribe
 
 if TYPE_CHECKING:
     from homeassistant.components.conversation.models import ConversationInput
@@ -58,7 +59,7 @@ async def websocket_sentence(
 ) -> None:
     """Create sentence trigger."""
     async_track_server(hass, connection, msg[CONF_SERVER_ID])
-    async_raise_if_unloaded(hass)
+    async_require_data(hass)
     message_id = msg[CONF_ID]
     sentences = msg["sentences"]
     response = msg["response"]

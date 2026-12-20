@@ -20,10 +20,10 @@ from typing import Any
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
+from .data import NodeRedData, async_get_data, async_require_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,14 +37,18 @@ class Subscription:
     def __init__(
         self,
         hass: HomeAssistant,
+        data: NodeRedData,
         connection: ActiveConnection,
         message_id: int,
         on_close: CALLBACK_TYPE,
+        *,
         is_webhook: bool,
     ) -> None:
         """Initialize an open Subscription."""
         self.is_webhook = is_webhook
         self._hass = hass
+        # Kept, as async_get_data no longer finds it once unloading starts
+        self._data = data
         self._connection = connection
         self._message_id = message_id
         self._on_close = on_close
@@ -92,7 +96,7 @@ class Subscription:
         hass = self._hass
         # Seeded from the clock, so a Home Assistant restart doesn't reuse ids
         ids = hass.data.setdefault(RESPONSE_IDS, count(time.time_ns() // 1_000_000))
-        pending = hass.data.setdefault(PENDING_REPLIES, {})
+        pending = self._data.pending_replies
         response_id = next(ids)
         future: asyncio.Future[str | None] = hass.loop.create_future()
         pending[response_id] = future
@@ -133,7 +137,7 @@ class Subscription:
     def _async_mark_closed(self) -> None:
         """Stop sending, and release the pending requests."""
         self._closed = True
-        self._hass.data.get(SUBSCRIPTIONS, set()).discard(self)
+        self._data.subscriptions.discard(self)
         for future in self._waiting:
             if not future.done():
                 future.set_result(None)
@@ -152,35 +156,13 @@ class Subscription:
 
     @callback
     def async_attach(self) -> None:
-        """Start the Subscription, or tear it down if the integration is unloaded."""
-        if self._hass.data.get(UNLOADED):
-            self._async_tear_down()
-            return
-        self._hass.data.setdefault(SUBSCRIPTIONS, set()).add(self)
+        """Start the Subscription."""
+        self._data.subscriptions.add(self)
         self._connection.subscriptions[self._message_id] = self._async_tear_down
 
 
-# In hass.data, not on the config entry: connections and waiting runs outlive a
-# reload, and a reload must not restart the response ids.
-SUBSCRIPTIONS: HassKey[set[Subscription]] = HassKey(f"{DOMAIN}_subscriptions")
-UNLOADED: HassKey[bool] = HassKey(f"{DOMAIN}_unloaded")
+# In hass.data, not on the config entry: a reload must not restart the response ids.
 RESPONSE_IDS: HassKey[Iterator[int]] = HassKey(f"{DOMAIN}_response_ids")
-PENDING_REPLIES: HassKey[dict[int, asyncio.Future[str | None]]] = HassKey(
-    f"{DOMAIN}_pending_replies"
-)
-
-
-@callback
-def async_raise_if_unloaded(hass: HomeAssistant) -> None:
-    """Raise if the integration is unloaded, so the caller replies with the error.
-
-    Node-RED takes a success to mean it is subscribed, and then doesn't subscribe
-    again when the integration loads.
-    """
-    if hass.data.get(UNLOADED):
-        raise HomeAssistantError(
-            translation_domain=DOMAIN, translation_key="integration_not_loaded"
-        )
 
 
 @callback
@@ -195,9 +177,18 @@ def async_subscribe(
     """Subscribe a message id; on_close runs once when the Subscription ends.
 
     The connection must be open, which it is until a command handler first
-    awaits. Subscribe before that, and check `closed` afterwards.
+    awaits. Subscribe before that, and check `closed` afterwards. Raises while the
+    integration isn't loaded, so check with `async_require_data` before attaching
+    anything that on_close removes.
     """
-    subscription = Subscription(hass, connection, message_id, on_close, is_webhook)
+    subscription = Subscription(
+        hass,
+        async_require_data(hass),
+        connection,
+        message_id,
+        on_close,
+        is_webhook=is_webhook,
+    )
     subscription.async_attach()
     return subscription
 
@@ -205,7 +196,9 @@ def async_subscribe(
 @callback
 def async_resolve(hass: HomeAssistant, response_id: int, response: str) -> bool:
     """Hand a reply to the request waiting for it. Return False if none is."""
-    future = hass.data.get(PENDING_REPLIES, {}).get(response_id)
+    if (data := async_get_data(hass)) is None:
+        return False
+    future = data.pending_replies.get(response_id)
     if future is None or future.done():
         return False
     future.set_result(response)
@@ -215,22 +208,15 @@ def async_resolve(hass: HomeAssistant, response_id: int, response: str) -> bool:
 @callback
 def async_count_webhooks(hass: HomeAssistant) -> int:
     """Return the number of open webhook Subscriptions."""
-    return sum(
-        subscription.is_webhook for subscription in hass.data.get(SUBSCRIPTIONS, ())
-    )
+    if (data := async_get_data(hass)) is None:
+        return 0
+    return sum(subscription.is_webhook for subscription in data.subscriptions)
 
 
 @callback
-def async_open(hass: HomeAssistant) -> None:
-    """Accept Subscriptions again, as the integration is set up."""
-    hass.data.pop(UNLOADED, None)
-
-
-@callback
-def async_close_all(hass: HomeAssistant) -> None:
-    """End every Subscription, and any made before the next `async_open`."""
-    hass.data[UNLOADED] = True
-    for subscription in list(hass.data.get(SUBSCRIPTIONS, ())):
+def async_close_all(data: NodeRedData) -> None:
+    """End every Subscription, as the integration unloads."""
+    for subscription in list(data.subscriptions):
         try:
             subscription.async_close()
         except Exception:
