@@ -167,7 +167,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
                 _LOGGER.warning(
                     "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
                     "ignoring last_reset",
-                    self.name,
+                    self._attr_name,
                     self._node_id,
                     self.state_class,
                 )
@@ -203,7 +203,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         if category == "config":
             _LOGGER.warning(
                 "Sensor %s has category 'config' which is not supported",
-                self.name,
+                self._attr_name,
             )
         if category == "diagnostic":
             return EntityCategory.DIAGNOSTIC

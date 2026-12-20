@@ -6,10 +6,11 @@ from typing import Any
 from awesomeversion import AwesomeVersion, AwesomeVersionException
 
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.json import JSONEncoder
 
-from .const import CONTRIB_MIN_VERSION_NO_ECHO, CONTRIB_VERSION_DATA
+from .const import CONTRIB_MIN_VERSION_NO_ECHO, CONTRIB_VERSION_DATA, DOMAIN
 
 
 def contrib_announced_version(
@@ -61,3 +62,21 @@ class NodeRedJSONEncoder(JSONEncoder):
             return o.total_seconds()
 
         return JSONEncoder.default(self, o)
+
+
+@callback
+def async_get_device(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry, node_id: str
+) -> dr.DeviceEntry | None:
+    """Return the Node-RED config entry's device for the node id."""
+    identifier = (DOMAIN, node_id)
+    # Home Assistant before 2026.8 has no async_get_device_by_identifier
+    if not hasattr(device_registry, "async_get_device_by_identifier"):
+        return device_registry.async_get_device({identifier})
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        device = device_registry.async_get_device_by_identifier(
+            identifier, entry.entry_id
+        )
+        if device is not None:
+            return device
+    return None

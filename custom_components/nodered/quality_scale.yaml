@@ -26,8 +26,8 @@ rules:
   entity-event-setup: done
   entity-unique-id: done
   has-entity-name:
-    status: todo
-    comment: Entity names come from the Node-RED config; setting `has_entity_name` must keep existing names.
+    status: done
+    comment: The device name is removed from the start of Node-RED's names, so existing names stay the same. Not set on entities where Home Assistant keeps a name from the user that setting it would lose (`compat_name`).
   runtime-data:
     status: todo
     comment: Shared state lives in `hass.data`.
