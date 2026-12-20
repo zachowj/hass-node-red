@@ -34,13 +34,15 @@ CI also runs HACS and hassfest validation. Commits follow Conventional Commits; 
 
 **Entities** (`entity.py`): three-level hierarchy; every concrete class must set `component` (the `CONF_*` constant) or `__init__` raises `TypeError`.
 - `NodeRedEntity`: read-only entities (sensor, binary_sensor). State updates run inside `_undo_on_error`: every attribute in `update_attrs` is snapshotted and restored if `validate_state()` raises, so HA never holds a rejected state. Subclasses that add updatable `_attr_*` fields must extend it: `update_attrs = (*Base.update_attrs, "_attr_...")`.
-- `NodeRedBidirectionalEntity` (button, switch): keeps the discovering websocket `connection` + message `id`, sends events to Node-RED with `send_event`, goes unavailable when that subscription closes, and moves to the new connection on re-discovery.
+- `NodeRedBidirectionalEntity` (button, switch): holds a Subscription for the discovering websocket `connection` + message `id`, sends events to Node-RED with `send_event`, goes unavailable when that Subscription closes, and moves to the new connection on re-discovery.
 - `NodeRedInputEntity` (number, select, text, time; modeled on HA input helpers): value can be set from either side. Subclasses implement `async_get_restored_value`, `default_value`, and optionally `accept_value` / `value_from_node_red` / `value_to_node_red`. A monotonically increasing value version (persisted via `VersionedExtraStoredData` in restore data) decides whether Node-RED's or HA's value is newer at startup and re-discovery; HA-side changes send `value_change`, and missing values are pushed with `entity_sync`. Older contrib (< `CONTRIB_MIN_VERSION_NO_ECHO`) echoes `value_change` back, which `_skip_stale_echo` drops.
 - Removing an entity deletes its registry entry (MQTT-style) rather than leaving a restored "unavailable" entity.
 
 **Contrib version is per connection**: `nodered/version` stores the announced contrib version in `hass.data[CONTRIB_VERSION_DATA]` keyed by `id(connection)` and clears it on disconnect. `utils.contrib_*` helpers gate behaviour on it (e.g. connections that never announced get `apply_legacy_availability`: a state without `available` means available). Behaviour changes that depend on contrib features should be gated the same way.
 
-**Websocket** (`websocket.py`, `sentence.py`): all commands are `@require_admin` with voluptuous schemas; reply with `result_message`/`error_message`. Exceptions raised in handlers become error replies. Webhooks are tracked in `hass.data` and all unregistered on unload. `sentence.py` registers conversation triggers and awaits Node-RED responses via futures.
+**Websocket** (`websocket.py`, `sentence.py`): all commands are `@require_admin` with voluptuous schemas; reply with `result_message`/`error_message`. Exceptions raised in handlers become error replies. `sentence.py` registers conversation triggers.
+
+**Subscriptions** (`subscriptions.py`, see `GLOSSARY.md`): anything that sends events to Node-RED (sentence, webhook, device trigger, bidirectional entity) uses `async_subscribe(..., on_close)`, never `connection.subscriptions` directly. `on_close` runs once, on connection close, unsubscribe or unload. Subscribe before the handler's first `await`, then check `closed`. Server tracking and the contrib version stay outside: they survive unload.
 
 Adding a platform: add the module, the `CONF_*` constant, add it to `SUPPORTED_COMPONENTS`, and subclass `NodeRedEntity` using `async_setup_discovery`.
 

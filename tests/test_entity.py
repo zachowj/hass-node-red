@@ -37,6 +37,7 @@ from custom_components.nodered.entity import (
     async_setup_discovery,
     generate_device_identifiers,
 )
+from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_ENTITY_CATEGORY,
@@ -248,8 +249,7 @@ async def test_handle_discovery_update_bidirectional_sets_connection_subscriptio
     msg = {CONF_CONFIG: {}, CONF_ID: "msg-1"}
     ent.handle_discovery_update(msg, fake_connection)
     assert ent._attr_available is True
-    assert getattr(ent, "_message_id", None) == "msg-1"
-    assert fake_connection.subscriptions == {"msg-1": ent.handle_lost_connection}
+    assert list(fake_connection.subscriptions) == ["msg-1"]
     assert old_connection.subscriptions == {}
 
 
@@ -264,7 +264,7 @@ async def test_removed_bidirectional_entity_drops_its_subscription(
         fake_connection,
     )
     await ent.async_added_to_hass()
-    assert fake_connection.subscriptions == {"msg-0": ent.handle_lost_connection}
+    assert list(fake_connection.subscriptions) == ["msg-0"]
     other = MagicMock()
     if taken_over:
         fake_connection.subscriptions["msg-0"] = other
@@ -363,16 +363,15 @@ def test_bidirectional_without_connection_raises_type_error(
         BidirectionalEntity(hass, config)
 
 
-def test_bidirectional_stores_message_id_and_connection(
+def test_bidirectional_sends_events_on_its_discovery_message(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
-    """Ensure the base class stores the message id and connection."""
-    config = {CONF_ID: "msg-1", CONF_SERVER_ID: "s1", CONF_NODE_ID: "n1", "config": {}}
+    """Events go to the connection and message id that discovered the entity."""
+    config = {CONF_ID: 7, CONF_SERVER_ID: "s1", CONF_NODE_ID: "n1", "config": {}}
 
-    ent = BidirectionalEntity(hass, config, fake_connection)
+    BidirectionalEntity(hass, config, fake_connection).send_event({"a": 1})
 
-    assert ent._message_id == "msg-1"
-    assert ent._connection is fake_connection
+    assert fake_connection.sent_history == [event_message(7, {"a": 1})]
 
 
 async def test_async_setup_discovery_adds_entity(
@@ -398,7 +397,8 @@ async def test_async_setup_discovery_adds_entity(
 
     assert len(added) == 1
     assert isinstance(added[0], BidirectionalEntity)
-    assert added[0]._connection is fake_connection
+    added[0].send_event({})
+    assert fake_connection.sent == event_message(config[CONF_ID], {})
 
 
 def test_generate_device_identifiers_returns_correct_format() -> None:

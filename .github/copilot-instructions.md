@@ -20,8 +20,14 @@
 
 - **Entity Implementation:**
   - `NodeRedEntity`: base for read-only entities (sensor, binary_sensor). State updates run inside `_undo_on_error`, which restores every attribute listed in `update_attrs` if `validate_state()` raises.
-  - `NodeRedBidirectionalEntity` (button, switch): keeps the discovering connection and message id, sends events to Node-RED with `send_event`, and goes unavailable when that subscription closes.
+  - `NodeRedBidirectionalEntity` (button, switch): holds a Subscription for the discovering connection and message id, sends events to Node-RED with `send_event`, goes unavailable when that Subscription closes, and moves to the new connection on re-discovery.
   - `NodeRedInputEntity` (number, select, text, time): values can be set from Node-RED or Home Assistant, like HA input helpers. Subclasses implement `async_get_restored_value` and `default_value` (optionally `accept_value`, `value_from_node_red`, `value_to_node_red`). A value version saved in restore data decides which side's value is newer; HA-side changes send `value_change` events and missing values are pushed with `entity_sync`.
+
+- **Subscriptions** (`subscriptions.py`, see `GLOSSARY.md`):
+  - Anything that sends events to Node-RED (sentence, webhook, device trigger, bidirectional entity) uses `async_subscribe(..., on_close)`, never `connection.subscriptions` directly.
+  - `on_close` runs once, on connection close, unsubscribe or unload. `detach` ends a Subscription without it.
+  - Subscribe before the handler's first `await`, then check `closed`.
+  - Server tracking and the contrib version are not Subscriptions: they survive unload.
 
 ## Developer Workflows
 
