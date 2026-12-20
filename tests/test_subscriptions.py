@@ -19,7 +19,7 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
-from tests.helpers import FakeConversationManager
+from tests.helpers import FakeConversationManager, user_input
 
 
 @pytest.fixture(autouse=True)
@@ -262,7 +262,7 @@ async def test_run_of_a_removed_sentence_trigger_falls_back_at_once(
     await _send(client, {"type": "unsubscribe_events", "subscription": message_id})
 
     async with asyncio.timeout(1):
-        assert await handle_trigger("hello", None, None) == "Done"
+        assert await handle_trigger(user_input("hello"), None) == "Done"
     assert await _received(client) == []
 
 

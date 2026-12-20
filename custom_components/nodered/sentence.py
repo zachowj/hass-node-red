@@ -2,7 +2,7 @@
 
 from enum import Enum
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hassil.expression import Sentence
 from hassil.recognize import RecognizeResult
@@ -20,11 +20,14 @@ from homeassistant.components.websocket_api.messages import (
 )
 from homeassistant.const import CONF_ID, CONF_TYPE
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import CONF_SERVER_ID, DOMAIN
 from .server import async_track_server
 from .subscriptions import async_raise_if_unloaded, async_resolve, async_subscribe
+
+if TYPE_CHECKING:
+    from homeassistant.components.conversation.models import ConversationInput
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,15 +67,17 @@ async def websocket_sentence(
 
     @callback
     async def handle_trigger(
-        sentence: str,
-        result: RecognizeResult | None = None,
-        device_id: str | None = None,
+        user_input: "ConversationInput", result: RecognizeResult
     ) -> Any:
-        """Handle Sentence trigger.
+        """Handle Sentence trigger."""
+        sentence = user_input.text
+        # A satellite's own device wins, as in HA's conversation trigger
+        device_id = user_input.device_id
+        if user_input.satellite_id is not None and (
+            satellite := er.async_get(hass).async_get(user_input.satellite_id)
+        ):
+            device_id = satellite.device_id
 
-        RecognizeResult was added in 2023.8.0
-        device_id was added in 2024.4.0.
-        """
         # RecognizeResult in 2024.12 is not serializable,
         # so we need to convert it to a serializable format
         serialized = convert_recognize_result_to_dict(result)
@@ -137,7 +142,7 @@ async def websocket_sentence(
             )
         except ImportError:
             # TriggerDetails removed in HA 2026.3+, use new API
-            _remove_trigger = manager.register_trigger(sentences, handle_trigger)  # type: ignore[arg-type]
+            _remove_trigger = manager.register_trigger(sentences, handle_trigger)
     except ValueError as err:
         connection.send_message(error_message(message_id, "value_error", str(err)))
         return
