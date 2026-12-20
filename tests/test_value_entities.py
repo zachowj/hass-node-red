@@ -18,7 +18,7 @@ from custom_components.nodered.discovery import async_get_entity
 from custom_components.nodered.number import NodeRedNumber
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 VALUE_ENTITIES = [
     pytest.param("number", {}, 5, "5", id="number"),
@@ -791,6 +791,7 @@ def test_lost_connection_forgets_pending_echoes(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Values sent on a lost connection aren't waited for."""
+    add_entry_with_data(hass)
     number = NodeRedNumber(
         hass,
         {"id": 1, "server_id": "s1", "node_id": "n1", "config": {}},

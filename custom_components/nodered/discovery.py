@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +22,12 @@ from .const import (
     CONF_TEXT,
     CONF_TIME,
     DOMAIN,
-    DOMAIN_DATA,
+)
+from .data import (
+    DiscoverCallback,
+    NodeRedConfigEntry,
+    async_get_data,
+    async_require_data,
 )
 
 if TYPE_CHECKING:
@@ -44,13 +48,6 @@ SUPPORTED_COMPONENTS = [
 
 _LOGGER = logging.getLogger(__name__)
 
-ALREADY_DISCOVERED = "already_discovered"
-PLATFORMS_LOADED = "platforms_loaded"
-DISCOVERY_PLATFORMS = "discovery_platforms"
-ENTITIES = "entities"
-
-type DiscoverCallback = Callable[[dict[str, Any], ActiveConnection], None]
-
 
 def discovery_hash(server_id: str, node_id: str) -> str:
     """Return the hash identifying a Node-RED node's entity."""
@@ -59,10 +56,10 @@ def discovery_hash(server_id: str, node_id: str) -> str:
 
 @callback
 def async_register_platform(
-    hass: HomeAssistant, component: str, discover: DiscoverCallback
+    config_entry: NodeRedConfigEntry, component: str, discover: DiscoverCallback
 ) -> CALLBACK_TYPE:
     """Register the callback that creates a component's entities."""
-    platforms = hass.data[DOMAIN_DATA].setdefault(DISCOVERY_PLATFORMS, {})
+    platforms = config_entry.runtime_data.discovery_platforms
     platforms[component] = discover
 
     @callback
@@ -73,25 +70,16 @@ def async_register_platform(
 
 
 @callback
-def async_unregister_platforms(hass: HomeAssistant) -> None:
-    """Refuse to create entities, as the platforms are about to unload.
-
-    An entity added to an unloaded platform is never removed, and blocks its
-    unique ID until Home Assistant restarts or the entry is disabled.
-    """
-    hass.data[DOMAIN_DATA].pop(DISCOVERY_PLATFORMS, None)
-
-
-@callback
 def async_register_entity(hass: HomeAssistant, entity: NodeRedEntity) -> CALLBACK_TYPE:
     """Route Node-RED messages for this entity's node to it."""
-    entities = hass.data.setdefault(DOMAIN_DATA, {}).setdefault(ENTITIES, {})
-    entities[entity.unique_id] = entity
+    entities = async_require_data(hass).entities
+    unique_id = discovery_hash(entity.server_id, entity.node_id)
+    entities[unique_id] = entity
 
     @callback
     def unregister() -> None:
-        if entities.get(entity.unique_id) is entity:
-            del entities[entity.unique_id]
+        if entities.get(unique_id) is entity:
+            del entities[unique_id]
 
     return unregister
 
@@ -99,17 +87,14 @@ def async_register_entity(hass: HomeAssistant, entity: NodeRedEntity) -> CALLBAC
 @callback
 def async_forget_discovery(hass: HomeAssistant, unique_id: str) -> None:
     """Let the next discovery message for this node create its entity again."""
-    discovered = hass.data.get(DOMAIN_DATA, {}).get(ALREADY_DISCOVERED)
-    if discovered is not None:
-        discovered.discard(unique_id)
+    if (data := async_get_data(hass)) is not None:
+        data.already_discovered.discard(unique_id)
 
 
 def _entities(hass: HomeAssistant) -> dict[str, NodeRedEntity]:
     """Return the added entities by unique ID."""
-    entities: dict[str, NodeRedEntity] = hass.data.get(DOMAIN_DATA, {}).get(
-        ENTITIES, {}
-    )
-    return entities
+    data = async_get_data(hass)
+    return data.entities if data is not None else {}
 
 
 @callback
@@ -135,10 +120,7 @@ def async_discover(
     Raises if a new entity can't be created, so the caller can reply with
     the error.
     """
-    if (data := hass.data.get(DOMAIN_DATA)) is None:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN, translation_key="integration_not_loaded"
-        )
+    data = async_require_data(hass)
 
     component = msg[CONF_COMPONENT]
     server_id = msg[CONF_SERVER_ID]
@@ -150,7 +132,7 @@ def async_discover(
 
     _LOGGER.debug("Discovery message: %s", msg)
 
-    discovered = data.setdefault(ALREADY_DISCOVERED, set())
+    discovered = data.already_discovered
     unique_id = discovery_hash(server_id, node_id)
 
     if unique_id in discovered:
@@ -166,7 +148,7 @@ def async_discover(
     else:
         _LOGGER.info("Creating %s %s %s", component, server_id, node_id)
 
-        if (discover := data.get(DISCOVERY_PLATFORMS, {}).get(component)) is None:
+        if (discover := data.discovery_platforms.get(component)) is None:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="platform_not_loaded",

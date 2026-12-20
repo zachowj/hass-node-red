@@ -4,12 +4,12 @@ from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_STATE, STATE_HOME, STATE_ON, STATE_OPEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_BINARY_SENSOR
+from .data import NodeRedConfigEntry
 from .entity import NodeRedEntity, async_setup_discovery
 from .utils import contrib_supports_presence_available
 
@@ -27,7 +27,7 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up sensor platform."""

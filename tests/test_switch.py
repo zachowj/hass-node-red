@@ -15,13 +15,14 @@ from custom_components.nodered.switch import NodeRedSwitch
 from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 
 async def test_switch_notify_and_trigger(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Switch should notify Node-RED on state changes and trigger nodes."""
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "s-1",
         CONF_STATE: True,
@@ -94,6 +95,7 @@ async def test_switch_notify_and_trigger(
 def test_update_and_config(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
+    add_entry_with_data(hass)
     config = {
         CONF_ID: "s-2",
         CONF_STATE: True,
@@ -115,6 +117,7 @@ def test_update_and_config(
 async def test_async_turn_on_off_sends_messages(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
+    add_entry_with_data(hass)
     config = {
         "server_id": "s1",
         "node_id": "n1",
@@ -152,6 +155,7 @@ async def test_async_turn_on_off_sends_messages(
 async def test_async_trigger_node_defaults_and_no_message(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
+    add_entry_with_data(hass)
     config = {"id": "s-4", "server_id": "s1", "node_id": "n1", "config": {}}
     node = NodeRedSwitch(hass, config, fake_connection)
 
@@ -178,6 +182,7 @@ async def test_async_trigger_node_defaults_and_no_message(
 def test_update_discovery_config_sets_custom_icon(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
+    add_entry_with_data(hass)
     config = {"id": "s-6", "server_id": "s1", "node_id": "n1", "config": {}}
     node = NodeRedSwitch(hass, config, fake_connection)
     node.update_discovery_config({"config": {CONF_ICON: "mdi:custom-switch"}})

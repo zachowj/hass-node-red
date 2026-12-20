@@ -12,8 +12,8 @@
 - **Discovery and Communication:**
 
   - Node-RED communicates with Home Assistant only via websocket commands (`websocket.py`, `sentence.py`).
-  - Discovery is a direct registry in `hass.data[DOMAIN_DATA]` (no dispatcher signals), managed by `discovery.py`:
-    - `nodered/discovery` → `async_discover`. Entities are keyed by `discovery_hash` (`nodered-{server_id}-{node_id}`, also the `unique_id`). The first message creates the entity through the platform's registered callback and records the key in `ALREADY_DISCOVERED`; later messages call `entity.handle_discovery_update` (config/device updates, or `remove`).
+  - Discovery is a direct registry in the config entry's `runtime_data` (`NodeRedData` in `data.py`), with no dispatcher signals, managed by `discovery.py`:
+    - `nodered/discovery` → `async_discover`. Entities are keyed by `discovery_hash` (`nodered-{server_id}-{node_id}`, also the `unique_id`). The first message creates the entity through the platform's registered callback and records the key in `already_discovered`; later messages call `entity.handle_discovery_update` (config/device updates, or `remove`).
     - Entities register themselves on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` find them with `async_get_entity`.
     - A removed entity (including an aborted add) forgets its discovery key so a later discovery recreates it.
   - The contrib version announced via `nodered/version` is stored per connection (`hass.data[CONTRIB_VERSION_DATA]`, keyed by `id(connection)`, cleared on disconnect). Use the `utils.contrib_*` helpers to gate behaviour on contrib features (e.g. legacy availability for connections that never announced).

@@ -18,52 +18,51 @@ from custom_components.nodered.const import (
     CONF_SENSOR,
     CONF_SERVER_ID,
     DOMAIN,
-    DOMAIN_DATA,
 )
+from custom_components.nodered.data import NodeRedData
 from custom_components.nodered.discovery import (
-    ALREADY_DISCOVERED,
     async_discover,
     async_get_entity,
     async_register_entity,
     async_register_platform,
 )
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 SENSOR_MSG = {CONF_COMPONENT: CONF_SENSOR, CONF_SERVER_ID: "srv", CONF_NODE_ID: "node"}
 SENSOR_HASH = "nodered-srv-node"
 ENTITY_LOGGER = "custom_components.nodered.entity"
 
 
-def _fake_entity(unique_id: str) -> MagicMock:
-    entity = MagicMock()
-    entity.unique_id = unique_id
+def _fake_entity() -> MagicMock:
+    entity = MagicMock(server_id="srv", node_id="node")
     entity.entity_id = "sensor.fake"
     return entity
 
 
 async def test_discover_new_calls_platform(hass: HomeAssistant) -> None:
     """A new node's discovery creates the entity through its platform."""
-    hass.data[DOMAIN_DATA] = {}
+    entry = add_entry_with_data(hass)
     created: list[tuple[dict[str, Any], Any]] = []
     async_register_platform(
-        hass, CONF_SENSOR, lambda msg, conn: created.append((msg, conn))
+        entry, CONF_SENSOR, lambda msg, conn: created.append((msg, conn))
     )
     connection = object()
 
     async_discover(hass, SENSOR_MSG, connection)  # type: ignore[arg-type]
 
     assert created == [(SENSOR_MSG, connection)]
-    assert SENSOR_HASH in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert SENSOR_HASH in entry.runtime_data.already_discovered
 
 
 async def test_discover_existing_updates_entity(hass: HomeAssistant) -> None:
     """A discovered node's discovery updates its entity, including removal."""
-    hass.data[DOMAIN_DATA] = {ALREADY_DISCOVERED: {SENSOR_HASH}}
-    entity = _fake_entity(SENSOR_HASH)
+    entry = add_entry_with_data(hass)
+    entry.runtime_data.already_discovered.add(SENSOR_HASH)
+    entity = _fake_entity()
     async_register_entity(hass, entity)
     connection = object()
 
@@ -81,9 +80,9 @@ async def test_discover_ignores_unsupported_component(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Unsupported components are ignored and logged."""
-    hass.data[DOMAIN_DATA] = {}
+    entry = add_entry_with_data(hass)
     platform = MagicMock()
-    async_register_platform(hass, CONF_SENSOR, platform)
+    async_register_platform(entry, CONF_SENSOR, platform)
 
     async_discover(hass, {**SENSOR_MSG, CONF_COMPONENT: "unsupported"}, object())  # type: ignore[arg-type]
 
@@ -97,14 +96,13 @@ async def test_discover_raises_when_not_loaded(hass: HomeAssistant) -> None:
         async_discover(hass, SENSOR_MSG, object())  # type: ignore[arg-type]
 
     assert exc_info.value.translation_key == "integration_not_loaded"
-    assert DOMAIN_DATA not in hass.data
 
 
 async def test_discover_raises_for_unloaded_platform(hass: HomeAssistant) -> None:
     """Discovery for an unloaded platform raises and creates nothing."""
-    hass.data[DOMAIN_DATA] = {}
+    entry = add_entry_with_data(hass)
     platform = MagicMock()
-    unregister = async_register_platform(hass, CONF_SENSOR, platform)
+    unregister = async_register_platform(entry, CONF_SENSOR, platform)
 
     unregister()
     with pytest.raises(HomeAssistantError) as exc_info:
@@ -112,14 +110,14 @@ async def test_discover_raises_for_unloaded_platform(hass: HomeAssistant) -> Non
 
     assert exc_info.value.translation_key == "platform_not_loaded"
     platform.assert_not_called()
-    assert SENSOR_HASH not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert SENSOR_HASH not in entry.runtime_data.already_discovered
 
 
 @pytest.mark.parametrize(
-    ("data", "expected"),
+    ("loaded", "expected"),
     [
         (
-            None,
+            False,
             {
                 "message": "Node-RED integration is not loaded",
                 "translation_key": "integration_not_loaded",
@@ -127,7 +125,7 @@ async def test_discover_raises_for_unloaded_platform(hass: HomeAssistant) -> Non
             },
         ),
         (
-            {},
+            True,
             {
                 "message": "Node-RED sensor platform is not loaded",
                 "translation_key": "platform_not_loaded",
@@ -139,7 +137,7 @@ async def test_discover_raises_for_unloaded_platform(hass: HomeAssistant) -> Non
 async def test_discover_not_loaded_reply(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
-    data: dict[str, Any] | None,
+    loaded: bool,
     expected: dict[str, Any],
 ) -> None:
     """Node-RED gets the English message and the translation key."""
@@ -150,8 +148,9 @@ async def test_discover_not_loaded_reply(
     client = await hass_ws_client(hass)
     # The websocket commands stay registered after unloading
     assert await hass.config_entries.async_unload(entry.entry_id)
-    if data is not None:
-        hass.data[DOMAIN_DATA] = data
+    if loaded:
+        entry.runtime_data = NodeRedData()
+        entry.mock_state(hass, ConfigEntryState.LOADED)
 
     await client.send_json_auto_id({"type": "nodered/discovery", **SENSOR_MSG})
     resp = await client.receive_json()
@@ -208,21 +207,21 @@ async def test_discover_during_unload_is_refused(
     assert state is not None
     assert state.state == "on"
     assert [reply["error"]["translation_key"] for reply in replies] == [
-        "platform_not_loaded"
+        "integration_not_loaded"
     ]
 
 
 async def test_discover_platform_error_is_raised(hass: HomeAssistant) -> None:
     """An error creating the entity is raised and the node isn't marked discovered."""
-    hass.data[DOMAIN_DATA] = {}
+    entry = add_entry_with_data(hass)
     async_register_platform(
-        hass, CONF_SENSOR, MagicMock(side_effect=vol.Invalid("bad state"))
+        entry, CONF_SENSOR, MagicMock(side_effect=vol.Invalid("bad state"))
     )
 
     with pytest.raises(vol.Invalid, match="bad state"):
         async_discover(hass, SENSOR_MSG, object())  # type: ignore[arg-type]
 
-    assert SENSOR_HASH not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert SENSOR_HASH not in entry.runtime_data.already_discovered
 
 
 async def test_rediscovery_and_config_update_reach_entity(
@@ -392,7 +391,7 @@ async def test_node_is_forgotten_when_add_is_aborted(hass: HomeAssistant) -> Non
     )
 
     assert async_get_entity(hass, "s1", "n1") is None
-    assert "nodered-s1-n1" not in hass.data[DOMAIN_DATA][ALREADY_DISCOVERED]
+    assert "nodered-s1-n1" not in config_entry.runtime_data.already_discovered
 
 
 def _switch_discovery(msg_id: int, config: dict[str, Any]) -> dict[str, Any]:

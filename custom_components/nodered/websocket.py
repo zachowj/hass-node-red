@@ -65,11 +65,12 @@ from .const import (
     DOMAIN,
     VERSION,
 )
+from .data import async_require_data
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
 from .sentence import websocket_sentence, websocket_sentence_response
 from .server import async_log_server_reconnected, async_track_server
-from .subscriptions import async_raise_if_unloaded, async_subscribe
+from .subscriptions import async_subscribe
 from .utils import (
     NodeRedJSONEncoder,
     async_get_device,
@@ -331,7 +332,7 @@ async def websocket_webhook(
 ) -> None:
     """Create webhook command."""
     async_track_server(hass, connection, msg[CONF_SERVER_ID])
-    async_raise_if_unloaded(hass)
+    async_require_data(hass)
     webhook_id = msg[CONF_WEBHOOK_ID]
     allowed_methods = msg.get(CONF_ALLOWED_METHODS)
 
@@ -397,7 +398,7 @@ async def websocket_device_trigger(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create device trigger."""
-    async_raise_if_unloaded(hass)
+    async_require_data(hass)
     node_id = msg[CONF_NODE_ID]
     trigger_data = msg[CONF_DEVICE_TRIGGER]
 
@@ -475,5 +476,5 @@ async def websocket_device_trigger(
     if subscription.closed:
         # Ended while attaching, so there was nothing to remove at the time
         unsubscribe()
-        async_raise_if_unloaded(hass)
+        async_require_data(hass)
     connection.send_message(result_message(msg[CONF_ID]))

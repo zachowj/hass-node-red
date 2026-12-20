@@ -16,7 +16,7 @@ from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.time import NodeRedTime, _convert_string_to_time
 from homeassistant.const import CONF_ICON, CONF_ID, CONF_STATE
 from homeassistant.core import HomeAssistant
-from tests.helpers import FakeConnection
+from tests.helpers import FakeConnection, add_entry_with_data
 
 
 def test_convert_string_to_time_various() -> None:
@@ -55,6 +55,7 @@ def test_node_red_time_update_state_and_discovery(
     hass: HomeAssistant, fake_connection: FakeConnection
 ) -> None:
     """Updating entity state and discovery config sets attributes correctly."""
+    add_entry_with_data(hass)
     config: dict[str, Any] = {
         CONF_ID: "mid-1",
         CONF_SERVER_ID: "s1",
