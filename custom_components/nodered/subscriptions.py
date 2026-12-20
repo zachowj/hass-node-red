@@ -20,6 +20,7 @@ from typing import Any
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
@@ -167,6 +168,19 @@ RESPONSE_IDS: HassKey[Iterator[int]] = HassKey(f"{DOMAIN}_response_ids")
 PENDING_REPLIES: HassKey[dict[int, asyncio.Future[str | None]]] = HassKey(
     f"{DOMAIN}_pending_replies"
 )
+
+
+@callback
+def async_raise_if_unloaded(hass: HomeAssistant) -> None:
+    """Raise if the integration is unloaded, so the caller replies with the error.
+
+    Node-RED takes a success to mean it is subscribed, and then doesn't subscribe
+    again when the integration loads.
+    """
+    if hass.data.get(UNLOADED):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="integration_not_loaded"
+        )
 
 
 @callback

@@ -293,11 +293,12 @@ async def test_ending_while_attaching_leaves_nothing_attached(
 
     assert not triggers.actions
     if ending != "close":
-        assert (await client.receive_json())["success"]
+        result = await client.receive_json()
+        assert result["success"] is (ending == "unsubscribe"), result
 
 
 @pytest.mark.parametrize("command", [SENTENCE, DEVICE_TRIGGER, WEBHOOK])
-async def test_subscribing_while_unloaded_attaches_nothing(  # noqa: PLR0917
+async def test_subscribing_while_unloaded_is_rejected(  # noqa: PLR0917
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
     hass_client_no_auth: ClientSessionGenerator,
@@ -310,9 +311,13 @@ async def test_subscribing_while_unloaded_attaches_nothing(  # noqa: PLR0917
     assert await hass.config_entries.async_unload(config_entry.entry_id)
 
     await client.send_json_auto_id(dict(command))
+    result = await client.receive_json()
     await hass.async_block_till_done()
-    await _received(client)
 
+    assert not result["success"], result
+    assert result["error"]["translation_key"] == "integration_not_loaded"
+    await _assert_not_subscribed(client, result["id"])
+    assert await _received(client) == []
     assert not manager.handlers
     assert not triggers.actions
     assert await _webhook_events(hass, hass_client_no_auth, client) == []
