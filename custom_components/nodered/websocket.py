@@ -362,7 +362,7 @@ async def websocket_webhook(
         with contextlib.suppress(ValueError):
             webhook_async_unregister(hass, webhook_id)
 
-        _LOGGER.info("Webhook removed: %s..", webhook_id[:15])
+        _LOGGER.debug("Webhook removed: %s..", webhook_id[:15])
         connection.send_message(result_message(msg[CONF_ID]))
 
     try:
@@ -378,7 +378,7 @@ async def websocket_webhook(
         connection.send_message(error_message(msg[CONF_ID], "value_error", str(err)))
         return
 
-    _LOGGER.info("Webhook created: %s..", webhook_id[:15])
+    _LOGGER.debug("Webhook created: %s..", webhook_id[:15])
     subscription = async_subscribe(
         hass, connection, msg[CONF_ID], remove_webhook, is_webhook=True
     )
@@ -416,7 +416,7 @@ async def websocket_device_trigger(
         """Remove the device trigger, if it is attached yet."""
         if remove_trigger is not None:
             remove_trigger()
-            _LOGGER.info("Device trigger removed: %s", node_id)
+            _LOGGER.debug("Device trigger removed: %s", node_id)
 
     # Before attaching, so that ending meanwhile isn't missed
     subscription = async_subscribe(hass, connection, msg[CONF_ID], unsubscribe)
@@ -471,8 +471,7 @@ async def websocket_device_trigger(
         )
         return
 
-    _LOGGER.info("Device trigger created: %s", node_id)
-    _LOGGER.debug("Device trigger config for %s: %s", node_id, trigger_data)
+    _LOGGER.debug("Device trigger created: %s, config: %s", node_id, trigger_data)
     if subscription.closed:
         # Ended while attaching, so there was nothing to remove at the time
         unsubscribe()

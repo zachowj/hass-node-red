@@ -34,7 +34,7 @@ async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NodeRedConfigEntry) -> bool:
     """Set up this integration using UI."""
-    _LOGGER.info(STARTUP_MESSAGE)
+    _LOGGER.debug(STARTUP_MESSAGE)
 
     entry.runtime_data = NodeRedData()
 

@@ -107,7 +107,7 @@ async def websocket_sentence(
         """Remove sentence trigger."""
 
         _remove_trigger()
-        _LOGGER.info("Sentence trigger removed: %s", sentences)
+        _LOGGER.debug("Sentence trigger removed: %s", sentences)
 
     try:
         from homeassistant.components.conversation.agent_manager import (  # noqa: PLC0415
@@ -155,9 +155,9 @@ async def websocket_sentence(
         return
 
     if response_type == ResponseType.FIXED:
-        _LOGGER.info("Sentence trigger created: %s", sentences)
+        _LOGGER.debug("Sentence trigger created: %s", sentences)
     else:
-        _LOGGER.info(
+        _LOGGER.debug(
             "Sentence trigger created: %s with dynamic response and "
             "timeout of %s seconds",
             sentences,
@@ -185,7 +185,7 @@ def websocket_sentence_response(
     response = msg["response"]
 
     if async_resolve(hass, response_id, response):
-        _LOGGER.info("Sentence response received: %s", response)
+        _LOGGER.debug("Sentence response received: %s", response)
         connection.send_message(result_message(message_id))
         return
 

@@ -137,7 +137,7 @@ def async_discover(
 
     if unique_id in discovered:
         log_text = "Removing" if msg.get(CONF_REMOVE) else "Updating"
-        _LOGGER.info("%s %s %s %s", log_text, component, server_id, node_id)
+        _LOGGER.debug("%s %s %s %s", log_text, component, server_id, node_id)
 
         if (entity := async_get_entity(hass, server_id, node_id)) is None:
             return
@@ -146,7 +146,7 @@ def async_discover(
         except Exception:
             _LOGGER.exception("Error updating %s", entity.entity_id)
     else:
-        _LOGGER.info("Creating %s %s %s", component, server_id, node_id)
+        _LOGGER.debug("Creating %s %s %s", component, server_id, node_id)
 
         if (discover := data.discovery_platforms.get(component)) is None:
             raise HomeAssistantError(
