@@ -15,7 +15,6 @@ LOST_SERVERS_DATA = f"{DOMAIN}_lost_servers"
 CONTRIB_MIN_VERSION_NO_ECHO = "0.84.0"
 # How long to wait for an echo before forgetting the value sent
 ECHO_TIMEOUT = 5
-WEBHOOKS = "webhooks"
 
 ISSUE_URL = "https://github.com/zachowj/hass-node-red/issues"
 

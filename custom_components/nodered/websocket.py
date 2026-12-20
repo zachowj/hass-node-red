@@ -30,7 +30,6 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import (
     error_message,
-    event_message,
     result_message,
 )
 from homeassistant.const import (
@@ -41,7 +40,7 @@ from homeassistant.const import (
     CONF_TYPE,
     CONF_WEBHOOK_ID,
 )
-from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -64,37 +63,19 @@ from .const import (
     CONF_VERSION,
     CONTRIB_VERSION_DATA,
     DOMAIN,
-    DOMAIN_DATA,
     VERSION,
-    WEBHOOKS,
 )
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
 from .sentence import websocket_sentence, websocket_sentence_response
 from .server import async_log_server_reconnected, async_track_server
+from .subscriptions import async_subscribe
 from .utils import NodeRedJSONEncoder, contrib_supports_presence_available
 
 CONF_ALLOWED_METHODS = "allowed_methods"
 CONF_LOCAL_ONLY = "local_only"
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def unregister_all_webhooks(hass: HomeAssistant) -> None:
-    """Unregister all tracked webhooks."""
-    if DOMAIN_DATA not in hass.data:
-        return
-
-    domain_data = hass.data[DOMAIN_DATA]
-    webhook_ids = domain_data.get(WEBHOOKS, set()).copy()
-
-    for webhook_id in webhook_ids:
-        with contextlib.suppress(ValueError):
-            webhook_async_unregister(hass, webhook_id)
-            _LOGGER.info("Webhook unregistered during cleanup: %s..", webhook_id[:15])
-
-    # Clear the tracking set
-    domain_data[WEBHOOKS] = set()
 
 
 def register_websocket_handlers(hass: HomeAssistant) -> None:
@@ -385,17 +366,13 @@ async def websocket_webhook(
         }
 
         _LOGGER.debug("Webhook received %s..: %s", webhook_id[:15], data)
-        connection.send_message(event_message(msg[CONF_ID], {"data": data}))
+        subscription.send({"data": data})
         return None
 
     def remove_webhook() -> None:
         """Remove webhook command."""
         with contextlib.suppress(ValueError):
             webhook_async_unregister(hass, webhook_id)
-
-        # Remove from tracking
-        if DOMAIN_DATA in hass.data:
-            hass.data[DOMAIN_DATA].get(WEBHOOKS, set()).discard(webhook_id)
 
         _LOGGER.info("Webhook removed: %s..", webhook_id[:15])
         connection.send_message(result_message(msg[CONF_ID]))
@@ -413,12 +390,10 @@ async def websocket_webhook(
         connection.send_message(error_message(msg[CONF_ID], "value_error", str(err)))
         return
 
-    # Track webhook for cleanup during unload
-    if DOMAIN_DATA in hass.data:
-        hass.data[DOMAIN_DATA].setdefault(WEBHOOKS, set()).add(webhook_id)
-
     _LOGGER.info("Webhook created: %s..", webhook_id[:15])
-    connection.subscriptions[msg[CONF_ID]] = remove_webhook
+    subscription = async_subscribe(
+        hass, connection, msg[CONF_ID], remove_webhook, is_webhook=True
+    )
     connection.send_message(result_message(msg[CONF_ID]))
 
 
@@ -438,16 +413,24 @@ async def websocket_device_trigger(
     node_id = msg[CONF_NODE_ID]
     trigger_data = msg[CONF_DEVICE_TRIGGER]
 
+    remove_trigger: CALLBACK_TYPE | None = None
+
     def forward_trigger(event: dict[str, Any], _context: Context | None = None) -> None:
         """Forward events to websocket."""
-        message = event_message(
-            msg[CONF_ID],
+        subscription.send(
             {"type": "device_trigger", "data": event["trigger"]},
+            encoder=NodeRedJSONEncoder,
         )
-        hass.loop.call_soon_threadsafe(
-            connection.send_message,
-            json.dumps(message, cls=NodeRedJSONEncoder, allow_nan=False),
-        )
+
+    @callback
+    def unsubscribe() -> None:
+        """Remove the device trigger, if it is attached yet."""
+        if remove_trigger is not None:
+            remove_trigger()
+            _LOGGER.info("Device trigger removed: %s", node_id)
+
+    # Before attaching, so that ending meanwhile isn't missed
+    subscription = async_subscribe(hass, connection, msg[CONF_ID], unsubscribe)
 
     try:
         trigger_config = await trigger.async_validate_trigger_config(
@@ -481,6 +464,10 @@ async def websocket_device_trigger(
             )
         )
         return
+    finally:
+        # Nothing was attached, however that came about
+        if remove_trigger is None:
+            subscription.detach()
 
     # async_initialize_triggers logs the reason and returns None if attaching failed
     if remove_trigger is None:
@@ -495,12 +482,9 @@ async def websocket_device_trigger(
         )
         return
 
-    def unsubscribe() -> None:
-        """Remove device trigger."""
-        remove_trigger()
-        _LOGGER.info("Device trigger removed: %s", node_id)
-
     _LOGGER.info("Device trigger created: %s", node_id)
     _LOGGER.debug("Device trigger config for %s: %s", node_id, trigger_data)
-    connection.subscriptions[msg[CONF_ID]] = unsubscribe
+    if subscription.closed:
+        # Ended while attaching, so there was nothing to remove at the time
+        unsubscribe()
     connection.send_message(result_message(msg[CONF_ID]))

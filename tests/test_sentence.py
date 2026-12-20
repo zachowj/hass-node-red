@@ -1,7 +1,6 @@
 """Tests for sentence websocket triggers and helpers."""
 
 import asyncio
-from collections.abc import Callable, Iterator
 import sys
 import time
 import types
@@ -18,6 +17,7 @@ from custom_components.nodered.sentence import convert_recognize_result_to_dict
 from custom_components.nodered.server import async_server_contrib_versions
 from homeassistant.components.websocket_api.messages import error_message
 from homeassistant.core import HomeAssistant
+from tests.helpers import FakeConversationManager
 
 
 def test_convert_recognize_result_to_dict_various(
@@ -114,58 +114,6 @@ async def test_websocket_sentence_manager_none_returns_value_error(
         translation_domain=DOMAIN,
         translation_key="conversation_not_loaded",
     )
-
-
-class FakeConversationManager:
-    """Stand in for the conversation agent manager, which fires sentence triggers."""
-
-    def __init__(self) -> None:
-        self.handlers: list[Callable[..., Any]] = []
-
-    def register_trigger(self, details: Any) -> Callable[[], None]:
-        self.handlers.append(details.trigger)
-        return lambda: self.handlers.remove(details.trigger)
-
-    def speak(self, trigger: int = 0) -> asyncio.Task[str]:
-        """Start a run of a registered sentence trigger."""
-        return asyncio.create_task(self.handlers[trigger]("hello", None, "dev1"))
-
-
-@pytest.fixture(name="manager")
-def manager_fixture() -> Iterator[FakeConversationManager]:
-    """Fake the conversation manager."""
-    manager = FakeConversationManager()
-    agent_manager_mod = types.ModuleType(
-        "homeassistant.components.conversation.agent_manager"
-    )
-    agent_manager_mod.get_agent_manager = lambda _hass: manager  # pyright: ignore[reportAttributeAccessIssue]
-    trigger_mod = types.ModuleType("homeassistant.components.conversation.trigger")
-
-    class TriggerDetails:
-        def __init__(self, sentences: list[str], trigger: Any) -> None:
-            self.sentences = sentences
-            self.trigger = trigger
-
-    trigger_mod.TriggerDetails = TriggerDetails  # pyright: ignore[reportAttributeAccessIssue]
-
-    with patch.dict(
-        sys.modules,
-        {
-            agent_manager_mod.__name__: agent_manager_mod,
-            trigger_mod.__name__: trigger_mod,
-        },
-    ):
-        yield manager
-
-
-@pytest.fixture(name="config_entry")
-async def config_entry_fixture(hass: HomeAssistant) -> MockConfigEntry:
-    """Set up the integration."""
-    entry = MockConfigEntry(domain=DOMAIN, data={})
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
 
 
 async def _subscribe(client: MockHAClientWebSocket, timeout: float = 5) -> int:

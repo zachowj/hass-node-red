@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import voluptuous as vol
 
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_ENTITY_CATEGORY,
@@ -57,6 +56,7 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
+from .subscriptions import async_subscribe
 from .utils import contrib_echoes_value_change
 
 if TYPE_CHECKING:
@@ -198,6 +198,10 @@ class NodeRedEntity(Entity):
         if state is not None and len(str(state)) > HA_MAX_STATE_LENGTH:
             msg = f"State is longer than {HA_MAX_STATE_LENGTH} characters"
             raise vol.Invalid(msg, path=[CONF_STATE])
+
+    @callback
+    def async_discard(self) -> None:
+        """Release what the entity holds, as it won't be added."""
 
     async def _async_remove_from_hass(self) -> None:
         """Remove entity state and registry entry.
@@ -374,40 +378,49 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         config: dict[str, Any],
         connection: ActiveConnection | None = None,
     ) -> None:
-        """Initialize the entity with the connection that discovered it."""
+        """Initialize the entity and subscribe the discovery that made it."""
         if connection is None:
             msg = f"{type(self).__name__} requires a connection"
             raise TypeError(msg)
-        self._message_id = config[CONF_ID]
-        self._connection = connection
         super().__init__(hass, config, connection)
+        # Now, not once added: the connection can close in between
+        self._subscribe(connection, config[CONF_ID])
+        # Also runs if adding is aborted
+        self.async_on_remove(self._detach)
+
+    @callback
+    def _subscribe(self, connection: ActiveConnection, message_id: int) -> None:
+        self._subscription = async_subscribe(
+            self.hass, connection, message_id, self._handle_subscription_closed
+        )
+
+    @callback
+    def _detach(self) -> None:
+        self._subscription.detach()
+
+    @callback
+    def async_discard(self) -> None:
+        """Detach the Subscription: an entity never added is never removed."""
+        self._detach()
 
     @callback
     def send_event(self, event: dict[str, Any]) -> None:
         """Send an event to Node-RED on the discovery's subscription."""
-        self._connection.send_message(event_message(self._message_id, event))
+        self._subscription.send(event)
+
+    @callback
+    def _handle_subscription_closed(self) -> None:
+        if self.platform is None:
+            # Not added yet, so there is no state to write
+            self._attr_available = False
+        else:
+            self.handle_lost_connection()
 
     @callback
     def handle_lost_connection(self) -> None:
         """Mark entity unavailable after losing connection."""
         self._attr_available = False
         self.async_write_ha_state()
-
-    async def async_added_to_hass(self) -> None:
-        """Go unavailable when the discovery's connection closes."""
-        await super().async_added_to_hass()
-        self._connection.subscriptions[self._message_id] = self.handle_lost_connection
-        self.async_on_remove(self._unsubscribe_lost_connection)
-
-    @callback
-    def _unsubscribe_lost_connection(self) -> None:
-        """Stop watching the subscription's connection.
-
-        The subscription is left alone if something else took it over.
-        """
-        subscriptions = self._connection.subscriptions
-        if subscriptions.get(self._message_id) == self.handle_lost_connection:
-            del subscriptions[self._message_id]
 
     @callback
     def handle_discovery_update(
@@ -419,11 +432,9 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         Assistant notices a dropped connection only after Node-RED reconnects.
         """
         if not msg.get(CONF_REMOVE) and CONF_ID in msg:
-            self._unsubscribe_lost_connection()
+            self._detach()
             self._attr_available = msg.get(CONF_AVAILABLE, True)
-            self._message_id = msg[CONF_ID]
-            self._connection = connection
-            connection.subscriptions[msg[CONF_ID]] = self.handle_lost_connection
+            self._subscribe(connection, msg[CONF_ID])
         super().handle_discovery_update(msg, connection)
 
 
@@ -612,7 +623,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
             # First value_change on this subscription
             self._pending_echoes = (
                 deque()
-                if contrib_echoes_value_change(self.hass, self._connection)
+                if contrib_echoes_value_change(self.hass, self._subscription.connection)
                 else False
             )
         if self._pending_echoes is not False:
@@ -775,7 +786,11 @@ def async_setup_discovery(
     @callback
     def discover(config: dict[str, Any], connection: ActiveConnection) -> None:
         entity = entity_class(hass, config, connection)
-        entity.validate_state()
+        try:
+            entity.validate_state()
+        except Exception:
+            entity.async_discard()
+            raise
         async_add_entities([entity])
 
     config_entry.async_on_unload(

@@ -8,6 +8,7 @@ Note:
     `sent_history` when asserting ordering or multiple sent messages.
 """
 
+import asyncio
 from collections.abc import Callable, Hashable
 import contextlib
 import copy
@@ -138,6 +139,21 @@ class FakeConnection(ActiveConnection):
         if request:
             return f"{name} {request}"
         return name
+
+
+class FakeConversationManager:
+    """Stand in for the conversation agent manager, which fires sentence triggers."""
+
+    def __init__(self) -> None:
+        self.handlers: list[Callable[..., Any]] = []
+
+    def register_trigger(self, details: Any) -> Callable[[], None]:
+        self.handlers.append(details.trigger)
+        return lambda: self.handlers.remove(details.trigger)
+
+    def speak(self, trigger: int = 0) -> asyncio.Task[str]:
+        """Start a run of a registered sentence trigger."""
+        return asyncio.create_task(self.handlers[trigger]("hello", None, "dev1"))
 
 
 def create_device_with_entity(

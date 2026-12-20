@@ -8,16 +8,11 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
-from .const import (
-    CONF_ENTITY_PICTURE,
-    CONTRIB_VERSION_DATA,
-    DOMAIN_DATA,
-    VERSION,
-    WEBHOOKS,
-)
+from .const import CONF_ENTITY_PICTURE, CONTRIB_VERSION_DATA, DOMAIN_DATA, VERSION
 from .discovery import ENTITIES
 from .entity import NodeRedEntity
 from .server import async_server_contrib_versions
+from .subscriptions import async_count_webhooks
 
 # The URL can contain an access token
 REDACT_CONFIG = {CONF_ENTITY_PICTURE}
@@ -58,7 +53,7 @@ async def async_get_config_entry_diagnostics(
             if registry_entry.entity_id not in active
         ],
         # Anyone who knows a webhook's ID can call it, so only count them
-        "webhook_count": len(data.get(WEBHOOKS, ())),
+        "webhook_count": async_count_webhooks(hass),
     }
 
 
