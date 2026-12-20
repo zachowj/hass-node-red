@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
 import logging
+import re
 from time import monotonic
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -57,7 +58,7 @@ from .discovery import (
     async_register_platform,
 )
 from .subscriptions import async_subscribe
-from .utils import contrib_echoes_value_change
+from .utils import async_get_device, contrib_echoes_value_change
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -77,6 +78,7 @@ class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
+    _attr_has_entity_name = True
     # Always set, unlike on Entity
     _attr_unique_id: str
     # Every _attr_ an entity update can change, restored if HA rejects the update
@@ -105,9 +107,11 @@ class NodeRedEntity(Entity):
         self._node_id: str = node_id
         self._attr_unique_id = f"{DOMAIN}-{self._server_id}-{self._node_id}"
         self._attr_should_poll = False
+        self._keep_compat_name()
 
         device_info = config.get(CONF_DEVICE_INFO, {})
         device_id = device_info.get("id")
+        self._device_id: str | None = device_id
         if device_id:
             self._attr_device_info = DeviceInfo(
                 identifiers=generate_device_identifiers(device_id),
@@ -237,6 +241,58 @@ class NodeRedEntity(Entity):
         if category == "diagnostic":
             return EntityCategory.DIAGNOSTIC
         return None
+
+    def _keep_compat_name(self) -> None:
+        """Don't set has_entity_name if it would lose the user's own name.
+
+        Home Assistant 2026.11 and later keep a name the user gave the entity
+        before that version without the device name, as compat_name. Changing
+        has_entity_name clears it, which adds the device name.
+        """
+        entity_registry = async_get(self.hass)
+        entity_id = entity_registry.async_get_entity_id(
+            self.component, DOMAIN, self._attr_unique_id
+        )
+        if entity_id is None:
+            return
+        entry = entity_registry.async_get(entity_id)
+        if (
+            entry is not None
+            and not entry.has_entity_name
+            and getattr(entry, "compat_name", None) is not None
+        ):
+            self._attr_has_entity_name = False
+
+    @property
+    def name(self) -> str | None:
+        """Return the name from Node-RED without the device name at its start.
+
+        Home Assistant adds the device name. Worked out on each read, as the
+        device can be renamed or removed. None if it's the same as the device's.
+        """
+        name = self._attr_name
+        if name is None:
+            return None
+        for device_name in self._device_names():
+            if (stripped := strip_device_name(name, device_name)) is not None:
+                return stripped or None
+        return name
+
+    def _device_names(self) -> list[str]:
+        """Return the names the device goes by, the user's own first."""
+        device_registry = dr.async_get(self.hass)
+        if self.registry_entry is not None:
+            device_id = self.registry_entry.device_id
+            device = device_registry.async_get(device_id) if device_id else None
+            node_red_name = device.name if device else None
+        elif self._attr_device_info is not None and self._device_id is not None:
+            # Not added yet, so the device may not exist or still have its old name
+            device = async_get_device(self.hass, device_registry, self._device_id)
+            node_red_name = self._attr_device_info.get("name")
+        else:
+            return []
+        names = (device.name_by_user if device else None, node_red_name)
+        return [name for name in names if name]
 
     @property
     def _default_name(self) -> str:
@@ -796,6 +852,23 @@ def async_setup_discovery(
     config_entry.async_on_unload(
         async_register_platform(hass, entity_class.component, discover)
     )
+
+
+def strip_device_name(name: str, device_name: str) -> str | None:
+    """Return the name without the device name at its start, or None if not there.
+
+    Follows what Home Assistant does for entities without has_entity_name, so
+    setting it doesn't change their names.
+    """
+    match = re.match(
+        rf"{re.escape(device_name)}(?:[ :-]+|\Z)(.*)", name, re.IGNORECASE | re.DOTALL
+    )
+    if match is None:
+        return None
+    stripped = match[1]
+    if stripped.partition(" ")[0].islower():
+        return stripped[0].upper() + stripped[1:]
+    return stripped
 
 
 def generate_device_identifiers(device_id: str) -> set[tuple[str, str]]:
