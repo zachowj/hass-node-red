@@ -5,7 +5,7 @@
 - **Integration Structure:**
 
   - The custom integration resides in `custom_components/nodered`.
-  - `manifest.json` defines dependencies (`conversation`, `mqtt`) and exposes a single config entry.
+  - `manifest.json` defines `dependencies` (`webhook`, `websocket_api`) and `after_dependencies` (`conversation`, `mqtt`), and exposes a single config entry.
   - `__init__.py` registers the services (`services.py`) in `async_setup`, so they exist whether or not the entry is loaded. In `async_setup_entry` it forwards the platforms in `discovery.SUPPORTED_COMPONENTS`, registers websocket handlers, and fires `nodered` lifecycle events (`loaded`/`unloaded`).
   - Each entity platform (e.g., `binary_sensor.py`, `button.py`) calls `entity.async_setup_discovery` in `async_setup_entry` to register the callback that creates its entities.
 

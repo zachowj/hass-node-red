@@ -1,12 +1,14 @@
 """Tests for websocket handlers."""
 
+import asyncio
+from http import HTTPStatus
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.typing import WebSocketGenerator
+from pytest_homeassistant.typing import ClientSessionGenerator, WebSocketGenerator
 import voluptuous as vol
 
 from custom_components.nodered import websocket
@@ -351,6 +353,39 @@ async def test_websocket_entity_accepts_available_and_omitted_state(
     assert full_msg[CONF_STATE] == 21.5
     assert full_msg[CONF_ATTRIBUTES] == {"friendly": "x"}
     assert full_msg[CONF_AVAILABLE] is True
+
+
+async def test_webhook_reachable_with_only_the_config_entry(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_client_no_auth: ClientSessionGenerator,
+) -> None:
+    """The manifest loads what a webhook needs to be served over HTTP."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "nodered/webhook",
+            "server_id": "s1",
+            "name": "hook",
+            "webhook_id": "hook-id",
+        }
+    )
+    assert await client.receive_json() == result_message(1)
+
+    http_client = await hass_client_no_auth()
+    response = await http_client.post("/api/webhook/hook-id", json={"a": 1})
+    assert response.status == HTTPStatus.OK
+
+    async with asyncio.timeout(1):
+        event = await client.receive_json()
+    assert event["id"] == 1
+    assert event["event"]["data"]["payload"] == {"a": 1}
 
 
 @pytest.mark.asyncio
