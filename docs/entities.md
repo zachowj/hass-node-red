@@ -39,4 +39,4 @@ When there is no value yet, a number starts at its minimum, a select at its firs
 
 - Buttons, switches, numbers, selects, texts and times need Node-RED to work. They become unavailable when the connection to Node-RED is lost.
 - Sensors and binary sensors keep their last state when Node-RED disconnects. A flow can mark them unavailable.
-- A new sensor or binary sensor is unavailable until it gets a state. The same applies after a Home Assistant restart, unless the entity config resends the last state.
+- A new sensor or binary sensor that has no state yet is unavailable. The same applies after a Home Assistant restart, unless the entity config resends the last state. With older versions of the Node-RED nodes, it shows as unknown instead.

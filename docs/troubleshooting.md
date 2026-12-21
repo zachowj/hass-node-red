@@ -16,12 +16,13 @@ Update Node-RED Companion in HACS, then restart Home Assistant.
 
 ## Entities are unavailable
 
-- Buttons, switches, numbers, selects, texts and times are unavailable while Node-RED is disconnected. Check that Node-RED is running and connected, and that its flows are deployed. The Home Assistant log says when the connection to a Node-RED server with entities is lost and when it returns.
-- A sensor or binary sensor stays unavailable until a flow sends it a state. See [Availability](./entities.md#availability).
+Check that Node-RED is running and connected, and that its flows are deployed. The Home Assistant log says when the connection to a Node-RED server with entities is lost and when it returns.
+
+Which entities depend on the connection, and when a sensor needs a new state, is described under [Availability](./entities.md#availability).
 
 ## The entity ID isn't the one I entered
 
-The **Entity ID** field is only used when the entity is first created. If the ID was taken, Home Assistant added a suffix and logged a warning. Change the entity ID in Home Assistant.
+There are several possible reasons, described under [set the entity ID before your first deploy](./index.md#tip-set-the-entity-id-before-your-first-deploy). You can change the entity ID in Home Assistant.
 
 ## An entity doesn't take a new state
 
@@ -41,7 +42,7 @@ Each webhook ID can only be used once in Home Assistant. Check that no other nod
 
 Go to **Settings** > **Devices & services** > **Node-RED Companion**, open the three-dot menu of the integration entry and select **Download diagnostics**.
 
-The file lists the versions in use, the connected Node-RED servers, and the entities with their configuration. It leaves out state and attribute values, entity pictures and webhook IDs. It does include names and other configuration, so read it before you share it.
+The file lists the versions in use, the connected Node-RED servers, and the entities with their configuration. Entities that are disabled or not currently registered by Node-RED are listed with only their IDs and what disabled them. The file leaves out state and attribute values, entity pictures and webhook IDs. It does include names and other configuration, so read it before you share it.
 
 For the Node-RED side, see [diagnostics for the Node-RED nodes](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/guide/diagnostics.html).
 
