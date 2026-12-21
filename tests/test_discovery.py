@@ -271,6 +271,33 @@ async def test_rediscovery_and_config_update_reach_entity(
     assert state.attributes["friendly_name"] == "Third"
 
 
+async def test_rediscovery_without_device_id_detaches_the_device(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A device_info without an ID means no device, as when the entity is created."""
+    await _setup_entry(hass)
+    client = await hass_ws_client(hass)
+    discovery = {"type": "nodered/discovery", **SENSOR_MSG, "state": 1}
+
+    for device_info, name in (
+        ({"name": "No ID"}, "First"),
+        ({"id": "dev", "name": "Device"}, "Second"),
+        ({"name": "No ID"}, "Third"),
+    ):
+        await client.send_json_auto_id(
+            {**discovery, "device_info": device_info, "config": {"name": name}}
+        )
+        assert (await client.receive_json())["success"]
+        await hass.async_block_till_done()
+
+        state = hass.states.get("sensor.first")
+        assert state is not None
+        assert state.attributes["friendly_name"].endswith(name)
+        entity = er.async_get(hass).async_get("sensor.first")
+        assert entity is not None
+        assert (entity.device_id is not None) == ("id" in device_info)
+
+
 async def test_discovery_with_invalid_state_is_rejected(
     hass: HomeAssistant, hass_ws_client: WebSocketGenerator
 ) -> None:

@@ -345,8 +345,9 @@ class NodeRedEntity(Entity):
         )
         device_info = msg.get(CONF_DEVICE_INFO)
 
-        # Exit early when there is no device info. If an entity existed, dissociate it from any device.
-        if device_info is None:
+        # Exit early when there is no device id, as creation does.
+        # If an entity existed, dissociate it from any device.
+        if device_info is None or not device_info.get("id"):
             if entity_id is not None:
                 entity_registry.async_update_entity(entity_id, device_id=None)
             return
