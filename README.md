@@ -42,22 +42,30 @@ See the [integration documentation](https://zachowj.github.io/node-red-contrib-h
 
 ## Installation
 
-### Option 1: HACS (Home Assistant Community Store)
+### Option 1: Marketplace or HACS
+
+Home Assistant 2026.11 and newer has the Marketplace built in. On 2026.10 and older, use [HACS](https://hacs.xyz/) instead.
 
 #### Navigate to the integration
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zachowj&repository=hass-node-red)
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zachowj&repository=hass-node-red)
 
 <details>
 <summary>Manual instructions</summary>
 
-  1. Navigate to HACS.  
-  2. Search for "hass-node-red".  
+  1. Go to "Settings" > "Marketplace", or to HACS on older versions.
+  2. Search for "Node-RED Companion".
   3. Click on the result.
   
 </details>
 
 #### Install the integration
+
+With the Marketplace:
+
+  1. Click "Install", then "Install" again to confirm.
+
+With HACS:
 
   1. Click the blue "Download" button on the bottom right.
   2. Click "Download" in the version selection popup to download the latest version.
@@ -110,7 +118,7 @@ If you find this project helpful and want to support its development, consider b
 [buymecoffeebadge]: https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png
 [license-shield]: https://img.shields.io/github/license/zachowj/hass-node-red.svg?style=for-the-badge
 [hacs]: https://github.com/zachowj/hass-node-red
-[hacsbadge]: https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge
+[hacsbadge]: https://img.shields.io/badge/Marketplace-Default-orange.svg?style=for-the-badge
 [release]: https://github.com/zachowj/hass-node-red/releases
 [releasebadge]: https://img.shields.io/github/v/release/zachowj/hass-node-red?style=for-the-badge
 [buildstatus-shield]: https://img.shields.io/github/actions/workflow/status/zachowj/hass-node-red/push.yml?branch=main&style=for-the-badge

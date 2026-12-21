@@ -12,7 +12,7 @@ The access token Node-RED uses must belong to a Home Assistant administrator.
 
 ## A node says it needs a newer version
 
-Update Node-RED Companion in HACS, then restart Home Assistant.
+Update Node-RED Companion under **Settings** > **Updates** (or in HACS on Home Assistant 2026.10 and older), then restart Home Assistant.
 
 ## Entities are unavailable
 
@@ -44,7 +44,7 @@ Go to **Settings** > **Devices & services** > **Node-RED Companion**, open the t
 
 The file lists the versions in use, the connected Node-RED servers, and the entities with their configuration. Entities that are disabled or not currently registered by Node-RED are listed with only their IDs and what disabled them. The file leaves out state and attribute values, entity pictures and webhook IDs. It does include names and other configuration, so read it before you share it.
 
-For the Node-RED side, see [diagnostics for the Node-RED nodes](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/guide/diagnostics.html).
+For the Node-RED side, see [diagnostics for the Node-RED nodes](/guide/diagnostics.md).
 
 ### Debug logging
 

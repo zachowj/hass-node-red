@@ -4,21 +4,21 @@
 
 The following nodes can be exposed to Home Assistant, appearing as switches that can be toggled to enable or disable them in Node-RED:
 
-- [Device](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/device.html) (triggers)
-- [Events: all](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/events-all.html)
-- [Events: calendar](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/events-calendar.html)
-- [Events: state](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/events-state.html)
-- [Number](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/number.html) (listen mode)
-- [Poll State](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/poll-state.html)
-- [Select](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/select.html) (listen mode)
-- [Sentence](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/sentence.html) (trigger mode)
-- [Tag](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/tag.html)
-- [Text](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/text.html) (listen mode)
-- [Time](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/time.html)
-- [Time entity](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/time-entity.html) (listen mode)
-- [Trigger: state](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/trigger-state.html)
-- [Webhook](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/webhook.html)
-- [Zone](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/zone.html)
+- [Device](/node/device.md) (triggers)
+- [Events: all](/node/events-all.md)
+- [Events: calendar](/node/events-calendar.md)
+- [Events: state](/node/events-state.md)
+- [Number](/node/number.md) (listen mode)
+- [Poll State](/node/poll-state.md)
+- [Select](/node/select.md) (listen mode)
+- [Sentence](/node/sentence.md) (trigger mode)
+- [Tag](/node/tag.md)
+- [Text](/node/text.md) (listen mode)
+- [Time](/node/time.md)
+- [Time entity](/node/time-entity.md) (listen mode)
+- [Trigger: state](/node/trigger-state.md)
+- [Webhook](/node/webhook.md)
+- [Zone](/node/zone.md)
 
 This feature provides a cleaner alternative to creating `input_booleans` in Home Assistant for controlling flow activation.
 

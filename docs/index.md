@@ -1,11 +1,11 @@
 # Getting Started
 
-Node-RED Companion (`nodered`) is the Home Assistant side of the [Node-RED websocket nodes](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/) (`node-red-contrib-home-assistant-websocket`). With it, your Node-RED flows can:
+Node-RED Companion (`nodered`) is the Home Assistant side of the [Node-RED websocket nodes](/) (`node-red-contrib-home-assistant-websocket`). With it, your Node-RED flows can:
 
 - create and update [entities](./entities.md) in Home Assistant
 - add a [switch to a node](./exposed-nodes.md) so you can turn it on or off from Home Assistant
-- receive [webhooks](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/webhook.html) and [Assist sentences](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/sentence.html)
-- use [device triggers and actions](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/device.html)
+- receive [webhooks](/node/webhook.md) and [Assist sentences](/node/sentence.md)
+- use [device triggers and actions](/node/device.md)
 
 ## Requirements
 
@@ -16,9 +16,18 @@ Node-RED Companion (`nodered`) is the Home Assistant side of the [Node-RED webso
 
 ### 1. Download the integration
 
-With [HACS](https://hacs.xyz/):
+Home Assistant 2026.11 and newer has the Marketplace built in. On 2026.10 and older, use [HACS](https://hacs.xyz/) instead.
 
-1. [Open Node-RED Companion in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=zachowj&repository=hass-node-red), or go to HACS and search for "Node-RED Companion".
+[Open Node-RED Companion in the Marketplace or HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=zachowj&repository=hass-node-red), or find it yourself.
+
+With the Marketplace:
+
+1. Go to **Settings** > **Marketplace** and search for "Node-RED Companion". If this is your first time, accept the warning.
+2. Select **Install**, then **Install** again to confirm. No restart is needed.
+
+With HACS:
+
+1. Go to HACS and search for "Node-RED Companion".
 2. Select **Download**, and confirm the version.
 3. Restart Home Assistant.
 
@@ -42,7 +51,7 @@ When you configure an entity in Node-RED, consider filling in the **Entity ID** 
 
 If **Entity ID** is blank, Home Assistant creates the entity ID from the friendly name (with the device name in front, if the entity belongs to a device). If both are blank, the name is `nodered <node id>`, which gives an entity ID such as `sensor.nodered_<node id>`, or `sensor.<device name>_nodered_<node id>` if the entity belongs to a device. `<node id>` is the unique identifier Node-RED assigned to the entity config.
 
-![The friendly name field in Node-RED](./images/tip.png)
+![The Friendly name and Entity ID fields in Node-RED](./images/tip.png)
 
 The **Entity ID** field is only used when the entity is first created. Changing it later does nothing, but you can change the entity ID in Home Assistant. If the ID is already taken, Home Assistant adds a suffix such as `_2` and logs a warning. If you delete an entity in Home Assistant and Node-RED creates it again, Home Assistant can give it back its old entity ID, even if you entered a new one. The field requires Node-RED Companion 5.2.0 or newer.
 
