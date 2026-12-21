@@ -10,6 +10,7 @@ from homeassistant.components.number.const import (
     DEFAULT_MAX_VALUE,
     DEFAULT_MIN_VALUE,
     DEFAULT_STEP,
+    NumberDeviceClass,
     NumberMode,
 )
 from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
@@ -18,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_NUMBER
 from .data import NodeRedConfigEntry
-from .entity import NodeRedInputEntity, Setting, async_setup_discovery
+from .entity import NodeRedInputEntity, Setting, async_setup_discovery, number_setting
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -48,19 +49,24 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
 
     _attr_native_value = None
     component = CONF_NUMBER
+    device_classes = NumberDeviceClass
     update_attrs = (
         *NodeRedInputEntity.update_attrs,
         "_attr_native_value",
     )
     settings = (
         *NodeRedInputEntity.settings,
-        Setting(CONF_MIN_VALUE, "_attr_native_min_value", DEFAULT_MIN_VALUE),
-        Setting(CONF_MAX_VALUE, "_attr_native_max_value", DEFAULT_MAX_VALUE),
-        Setting(CONF_STEP_VALUE, "_attr_native_step", DEFAULT_STEP),
+        number_setting(CONF_MIN_VALUE, "_attr_native_min_value", DEFAULT_MIN_VALUE),
+        number_setting(CONF_MAX_VALUE, "_attr_native_max_value", DEFAULT_MAX_VALUE),
+        number_setting(CONF_STEP_VALUE, "_attr_native_step", DEFAULT_STEP),
         Setting(CONF_MODE, "_attr_mode", NumberMode.AUTO),
         # Replaces the common entry: a number converts from its native unit
         Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
     )
+
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Check the limits against each other."""
+        self._check_range(values, CONF_MIN_VALUE, CONF_MAX_VALUE)
 
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
@@ -76,13 +82,14 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
         """Return the value moved inside the limits."""
         return max(self._attr_native_min_value, min(value, self._attr_native_max_value))
 
-    def _fit_value(self) -> None:
-        """Move the value inside new limits, and tell Node-RED if it moved."""
+    def _fit_value(self) -> bool:
+        """Move the value inside new limits."""
         if (value := self._attr_native_value) is None:
-            return
-        if (clamped := self.accept_value(value)) != value:
-            self._attr_native_value = clamped
-            self.send_value_change(clamped)
+            return False
+        if (clamped := self.accept_value(value)) == value:
+            return False
+        self._attr_native_value = clamped
+        return True
 
     async def async_get_restored_value(self) -> float | None:
         """Return the number saved before Home Assistant restarted, if any.

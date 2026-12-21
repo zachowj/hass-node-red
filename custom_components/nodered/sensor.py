@@ -19,7 +19,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_LAST_RESET, CONF_OPTIONS, CONF_SENSOR, CONF_STATE_CLASS
 from .data import NodeRedConfigEntry
-from .entity import NodeRedEntity, Setting, async_setup_discovery
+from .entity import NodeRedEntity, Setting, async_setup_discovery, known_class
+from .errors import InvalidSettingError
 from .utils import contrib_supports_presence_available
 
 # Read-only, and Node-RED pushes the state
@@ -38,31 +39,32 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSensor, async_add_entities)
 
 
-def _parse_last_reset(entity: NodeRedEntity, last: str) -> datetime | None:
-    """Return last_reset, or None if it can't be parsed."""
+def _parse_last_reset(_entity: NodeRedEntity, last: str) -> datetime:
+    """Parse last_reset."""
     try:
         return parser.parse(last)
-    except (ValueError, TypeError, OverflowError):
-        _LOGGER.error(
-            "Invalid ISO date string (%s): %s requires last_reset to be "
-            "an iso date formatted string",
-            last,
-            entity.entity_id,
-        )
-        return None
+    except (ValueError, TypeError, OverflowError) as err:
+        raise InvalidSettingError("invalid_last_reset", value=last) from err
 
 
 class NodeRedSensor(NodeRedEntity, SensorEntity):
     """Node-RED Sensor class."""
 
     component = CONF_SENSOR
+    device_classes = SensorDeviceClass
     update_attrs = (
         *NodeRedEntity.update_attrs,
         "_attr_native_value",
     )
     settings = (
         *NodeRedEntity.settings,
-        Setting(CONF_STATE_CLASS, "_attr_state_class"),
+        Setting(
+            CONF_STATE_CLASS,
+            "_attr_state_class",
+            convert=lambda entity, value: known_class(
+                entity, CONF_STATE_CLASS, SensorStateClass, value
+            ),
+        ),
         Setting(CONF_LAST_RESET, "_attr_last_reset", convert=_parse_last_reset),
         Setting(CONF_OPTIONS, "_attr_options"),
         # Replaces the common entry: a sensor converts from its native unit
@@ -152,6 +154,20 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         if CONF_STATE in msg:
             self._attr_native_value = self.convert_state(msg.get(CONF_STATE))
 
+    def _fit_value(self) -> bool:
+        """Show unknown if the reading doesn't fit the new settings.
+
+        Node-RED is never sent value_change: a sensor's reading is only its own.
+        """
+        try:
+            self.validate_state()
+        except vol.Invalid as err:
+            _LOGGER.debug(
+                "Dropping the reading of %s until the next one: %s", self.entity_id, err
+            )
+            self._attr_native_value = None
+        return False
+
     def _drop_unsupported_settings(self) -> None:
         """Clear a last_reset that the state_class doesn't allow."""
         # Home Assistant raises when writing the state of any other sensor with one
@@ -172,8 +188,9 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         """Map Node-RED category to Home Assistant entity category."""
         if category == "config":
             _LOGGER.warning(
-                "Sensor %s has category 'config' which is not supported",
-                self._attr_name,
+                # The name isn't set while settings are being checked
+                "Sensor (node ID: %s) has category 'config' which is not supported",
+                self._node_id,
             )
         if category == "diagnostic":
             return EntityCategory.DIAGNOSTIC

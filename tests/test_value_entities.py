@@ -426,7 +426,7 @@ async def test_select_discovery_without_options_is_rejected(
     )
     resp = await client.receive_json()
     assert not resp["success"]
-    assert resp["error"]["code"] == "invalid_format"
+    assert resp["error"]["code"] == "invalid_config"
     await hass.async_block_till_done()
 
     assert hass.states.get("select.value_entity") is None

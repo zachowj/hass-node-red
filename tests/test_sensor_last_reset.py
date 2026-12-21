@@ -109,17 +109,3 @@ async def test_rediscovery_replaces_last_reset(
     await _discover(hass, client, 2, TOTAL | {"last_reset": "2023-01-02T03:04:05Z"})
 
     assert _last_reset(hass) == "2023-01-02T03:04:05+00:00"
-
-
-async def test_unparsable_last_reset_is_dropped(
-    hass: HomeAssistant,
-    client: MockHAClientWebSocket,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """An unparsable last_reset is logged and the old one isn't kept."""
-    await _discover(hass, client, 1, TOTAL)
-
-    await _discover(hass, client, 2, TOTAL | {"last_reset": "not-a-date"})
-
-    assert _last_reset(hass) is None
-    assert "requires last_reset to be an iso date formatted string" in caplog.text
