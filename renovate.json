@@ -29,6 +29,16 @@
     {
       "matchFileNames": ["requirements_test_min.txt"],
       "enabled": false
+    },
+    {
+      "description": "Copied from Home Assistant's manifests; tests/test_requirements.py checks them",
+      "matchFileNames": ["requirements_test.txt"],
+      "matchPackageNames": [
+        "gazetteer-matcher",
+        "habluetooth",
+        "home-assistant-intents"
+      ],
+      "enabled": false
     }
   ],
   "pre-commit": {
