@@ -36,6 +36,15 @@ The [Conversation](https://www.home-assistant.io/integrations/conversation/) int
 
 Each webhook ID can only be used once in Home Assistant. Check that no other node or automation uses the same ID.
 
+## Known limitations
+
+- Everything is set up in Node-RED. You can't create entities from Home Assistant, and the integration has no settings.
+- Only the [entity types](./entities.md#entity-types) listed are supported. There are no lights, covers or climate entities, for example.
+- You can only add the integration once. Several Node-RED servers can share it.
+- Buttons, switches and input values can't be used while Node-RED is disconnected.
+- Webhooks, Assist sentences and device triggers only work while Node-RED is connected. Events that happen in the meantime aren't queued.
+- A state can be at most 255 characters. Put longer data in attributes.
+
 ## Getting more information
 
 ### Diagnostics
