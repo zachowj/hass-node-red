@@ -40,6 +40,8 @@ See the [integration documentation](https://zachowj.github.io/node-red-contrib-h
 - [node-red-contrib-home-assistant-websocket](https://github.com/zachowj/node-red-contrib-home-assistant-websocket) v0.57+
 - [Home Assistant](https://github.com/home-assistant/core) 2026.4+
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Installation
 
 ### Option 1: Marketplace or HACS
@@ -98,6 +100,8 @@ For manual installation:
 7. Refresh your browser window.
 8. From "Settings" in the Home Assistant sidebar, select "Devices & Services", click the blue [+ Add Integration] button, search for "Node-RED Companion", and install it.  
    [![Set up a new integration in Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nodered)
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
