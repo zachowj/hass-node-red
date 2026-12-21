@@ -1,0 +1,25 @@
+name: Deploy docs
+
+# The docs site is built in the contrib repo, which copies in docs/ from here.
+# This also publishes any unreleased node docs on contrib main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the contrib docs deploy
+        env:
+          # Fine-grained token: Actions write on the contrib repo only
+          GH_TOKEN: ${{ secrets.DOCS_DEPLOY_TOKEN }}
+        run: >-
+          gh workflow run documentation.yml
+          --repo zachowj/node-red-contrib-home-assistant-websocket
+          --ref main
+          -f branch=main
