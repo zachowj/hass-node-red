@@ -1,0 +1,56 @@
+# Troubleshooting
+
+## Node-RED says the integration isn't loaded
+
+- Check that Node-RED Companion is installed **and** added under **Settings** > **Devices & services**. See [Installation](./index.md#installation).
+- Restart Home Assistant after installing or updating it.
+- Check that Node-RED is connected to Home Assistant.
+
+## Node-RED gets an "unauthorized" error
+
+The access token Node-RED uses must belong to a Home Assistant administrator.
+
+## A node says it needs a newer version
+
+Update Node-RED Companion in HACS, then restart Home Assistant.
+
+## Entities are unavailable
+
+- Buttons, switches, numbers, selects, texts and times are unavailable while Node-RED is disconnected. Check that Node-RED is running and connected, and that its flows are deployed. The Home Assistant log says when the connection to a Node-RED server with entities is lost and when it returns.
+- A sensor or binary sensor stays unavailable until a flow sends it a state. See [Availability](./entities.md#availability).
+
+## The entity ID isn't the one I entered
+
+The **Entity ID** field is only used when the entity is first created. If the ID was taken, Home Assistant added a suffix and logged a warning. Change the entity ID in Home Assistant.
+
+## An entity doesn't take a new state
+
+Home Assistant rejects a state that doesn't suit the entity, for example one longer than 255 characters, a select value that isn't one of the options, or an invalid date on a date sensor. The entity keeps its previous state, and the node in Node-RED reports the error.
+
+## Assist sentences don't work
+
+The [Conversation](https://www.home-assistant.io/integrations/conversation/) integration must be loaded in Home Assistant.
+
+## A webhook can't be registered
+
+Each webhook ID can only be used once in Home Assistant. Check that no other node or automation uses the same ID.
+
+## Getting more information
+
+### Diagnostics
+
+Go to **Settings** > **Devices & services** > **Node-RED Companion**, open the three-dot menu of the integration entry and select **Download diagnostics**.
+
+The file lists the versions in use, the connected Node-RED servers, and the entities with their configuration. It leaves out state and attribute values, entity pictures and webhook IDs. It does include names and other configuration, so read it before you share it.
+
+For the Node-RED side, see [diagnostics for the Node-RED nodes](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/guide/diagnostics.html).
+
+### Debug logging
+
+On the integration's page, select **Enable debug logging**, reproduce the problem, then select **Disable debug logging** to download the log.
+
+Debug logs can contain states, webhook contents and request headers. Remove anything private before you share them.
+
+## Reporting a bug
+
+[Open an issue](https://github.com/zachowj/hass-node-red/issues/new/choose) and include the diagnostics file and any related log lines.

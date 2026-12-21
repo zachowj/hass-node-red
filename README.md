@@ -10,6 +10,10 @@ _Companion Component to [node-red-contrib-home-assistant-websocket](https://gith
 
 The Node-RED Companion Integration bridges Node-RED and Home Assistant, allowing you to manage Home Assistant entities and automations directly from Node-RED. This integration enhances your smart home automation setup by enabling dynamic interaction between these two powerful tools.
 
+## Documentation
+
+See the [integration documentation](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/guide/custom_integration/).
+
 ## Key Features
 
 - **Entity Management:**
@@ -21,8 +25,11 @@ The Node-RED Companion Integration bridges Node-RED and Home Assistant, allowing
     - Sensors
     - Switches
     - Text fields
+    - Times
 - **Flow Control:**
   - Enable or disable Node-RED flows directly from the Home Assistant UI.
+- **Assist Sentences:**
+  - Trigger Node-RED flows with Home Assistant Assist sentences.
 - **Webhooks:**
   - Create and manage Home Assistant webhooks, with handling in Node-RED.
 - **Device Automation:**
