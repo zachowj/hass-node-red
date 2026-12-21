@@ -40,11 +40,11 @@ The integration has no settings, and you can only add it once. Everything else i
 
 When you configure an entity in Node-RED, consider filling in the **Entity ID** field before you first deploy it. Enter only the part after the dot: `living_room_fan` on a sensor creates `sensor.living_room_fan`.
 
-If **Entity ID** is blank, Home Assistant creates the entity ID from the friendly name (with the device name in front, if the entity belongs to a device). If both are blank, the name is `nodered <node id>`, which gives an entity ID such as `sensor.nodered_<node id>`, where `<node id>` is the unique identifier Node-RED assigned to the entity config.
+If **Entity ID** is blank, Home Assistant creates the entity ID from the friendly name (with the device name in front, if the entity belongs to a device). If both are blank, the name is `nodered <node id>`, which gives an entity ID such as `sensor.nodered_<node id>`, or `sensor.<device name>_nodered_<node id>` if the entity belongs to a device. `<node id>` is the unique identifier Node-RED assigned to the entity config.
 
 ![The friendly name field in Node-RED](./images/tip.png)
 
-The **Entity ID** field is only used when the entity is first created. Changing it later does nothing, but you can change the entity ID in Home Assistant. If the ID is already taken, Home Assistant adds a suffix such as `_2`. The field requires Node-RED Companion 5.2.0 or newer.
+The **Entity ID** field is only used when the entity is first created. Changing it later does nothing, but you can change the entity ID in Home Assistant. If the ID is already taken, Home Assistant adds a suffix such as `_2` and logs a warning. If you delete an entity in Home Assistant and Node-RED creates it again, Home Assistant can give it back its old entity ID, even if you entered a new one. The field requires Node-RED Companion 5.2.0 or newer.
 
 ## Next steps
 
