@@ -17,6 +17,12 @@ Entities are defined in Node-RED and show up in Home Assistant under the Node-RE
 
 Switches are also used to turn [exposed nodes](./exposed-nodes.md) on and off.
 
+## How data is updated
+
+Nothing is polled. Node-RED pushes every change to Home Assistant over the websocket connection, so an entity changes when a flow sends it a new value. How often that happens depends only on your flows.
+
+In the other direction, Home Assistant sends button presses, switch changes and new input values to Node-RED as they happen.
+
 ## Creating, changing and removing
 
 - An entity is created when Node-RED registers it, usually when you deploy. Changes you deploy later update the same entity.
@@ -40,3 +46,54 @@ When there is no value yet, a number starts at its minimum, a select at its firs
 - Buttons, switches, numbers, selects, texts and times need Node-RED to work. They become unavailable when the connection to Node-RED is lost.
 - Sensors and binary sensors keep their last state when Node-RED disconnects. A flow can mark them unavailable.
 - A new sensor or binary sensor that has no state yet is unavailable. The same applies after a Home Assistant restart, unless the entity config resends the last state. With older versions of the Node-RED nodes, it shows as unknown instead.
+
+## Automation examples
+
+Replace the entity IDs with your own.
+
+### React to a value from a flow
+
+Send a notification when a binary sensor that a flow updates turns on:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.washing_done
+    to: "on"
+actions:
+  - action: notify.persistent_notification
+    data:
+      message: The washing is done.
+```
+
+### Start a flow
+
+Press a Node-RED button at sunset, which starts the flow behind it:
+
+```yaml
+triggers:
+  - trigger: sun
+    event: sunset
+actions:
+  - action: button.press
+    target:
+      entity_id: button.evening_routine
+```
+
+### Change a flow's setting
+
+Set a number that a flow reads, every evening:
+
+```yaml
+triggers:
+  - trigger: time
+    at: "22:00:00"
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.hallway_brightness
+    data:
+      value: 20
+```
+
+To send a whole message into a flow, see [triggering exposed nodes](./exposed-nodes.md#triggering-exposed-nodes-via-nodered-trigger).

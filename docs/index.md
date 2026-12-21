@@ -7,6 +7,16 @@ Node-RED Companion (`nodered`) is the Home Assistant side of the [Node-RED webso
 - receive [webhooks](/node/webhook.md) and [Assist sentences](/node/sentence.md)
 - use [device triggers and actions](/node/device.md)
 
+## Use cases
+
+Use the integration when something a flow knows or does should be part of Home Assistant:
+
+- **Show a flow's results.** Publish data that Node-RED collects or calculates, such as a reading from a web API or a total from several sensors, as a sensor. You can then put it on a dashboard and use it in automations.
+- **Start a flow from Home Assistant.** Add a button for a routine you want to run from a dashboard, an automation or a script.
+- **Change a flow's settings without editing it.** Give a flow a number, select, text or time entity, such as a brightness level, a mode or a wake-up time, and change it from a dashboard.
+- **Turn a flow off for a while.** Expose a trigger node as a switch and turn it off while you're away or have guests.
+- **Let other things reach your flows.** Receive a webhook from another service, or answer a sentence spoken to Assist.
+
 ## Requirements
 
 - Home Assistant 2026.4 or newer
@@ -54,6 +64,29 @@ If **Entity ID** is blank, Home Assistant creates the entity ID from the friendl
 ![The Friendly name and Entity ID fields in Node-RED](./images/tip.png)
 
 The **Entity ID** field is only used when the entity is first created. Changing it later does nothing, but you can change the entity ID in Home Assistant. If the ID is already taken, Home Assistant adds a suffix such as `_2` and logs a warning. If you delete an entity in Home Assistant and Node-RED creates it again, Home Assistant can give it back its old entity ID, even if you entered a new one. The field requires Node-RED Companion 5.2.0 or newer.
+
+## Removing the integration
+
+Removing the integration also removes the entities and devices it created, so update any dashboards, automations and scripts that use them.
+
+In Home Assistant:
+
+1. Go to **Settings** > **Devices & services** > **Node-RED Companion**.
+2. Open the three-dot menu of the integration entry and select **Delete**. If Home Assistant asks whether to uninstall it too, accept, and skip the next step.
+3. To uninstall the files:
+   - Marketplace: open Node-RED Companion in the Marketplace, open the three-dot menu and select **Uninstall**.
+   - HACS: open Node-RED Companion in HACS, open the three-dot menu and select **Remove**.
+   - Manual installation: delete the `custom_components/nodered` directory.
+4. Restart Home Assistant.
+
+In Node-RED, clean up the parts of your flows that need the integration:
+
+- entity nodes, such as sensor and button, and their entity configs and device configs
+- the **Expose as** setting on nodes that have a switch in Home Assistant
+- webhook, sentence and device nodes
+- `nodered.trigger` actions in Home Assistant automations and scripts
+
+Then deploy.
 
 ## Next steps
 
