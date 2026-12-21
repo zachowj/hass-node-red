@@ -3,26 +3,22 @@
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.lock import LockState
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.const import CONF_STATE, STATE_HOME, STATE_ON, STATE_OPEN
+from homeassistant.const import CONF_STATE, STATE_HOME, STATE_OPEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_BINARY_SENSOR
 from .data import NodeRedConfigEntry
 from .entity import NodeRedEntity, async_setup_discovery
-from .utils import contrib_supports_presence_available
-
-try:
-    from homeassistant.components.lock.const import LockState
-
-    STATE_UNLOCKED: str = LockState.UNLOCKED
-except ImportError:
-    # Fallback for older Home Assistant versions
-    STATE_UNLOCKED = "unlocked"
+from .utils import contrib_supports_presence_available, parse_on_state
 
 # Read-only, and Node-RED pushes the state
 PARALLEL_UPDATES = 0
+
+# States that mean on for a binary sensor, as well as Home Assistant's booleans
+EXTRA_ON_STATES = (STATE_OPEN, STATE_HOME, LockState.UNLOCKED)
 
 
 async def async_setup_entry(
@@ -38,16 +34,6 @@ async def async_setup_entry(
 class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
     """Node-RED binary-sensor class."""
 
-    on_states = (
-        "1",
-        "true",
-        "yes",
-        "enable",
-        STATE_ON,
-        STATE_OPEN,
-        STATE_HOME,
-        STATE_UNLOCKED,
-    )
     component = CONF_BINARY_SENSOR
     update_attrs = (
         *NodeRedEntity.update_attrs,
@@ -63,7 +49,7 @@ class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
         """Initialize the binary sensor."""
         super().__init__(hass, config, connection)
         if CONF_STATE in config:
-            self._attr_is_on = self._evaluate_sensor_state(config[CONF_STATE])
+            self._attr_is_on = _parse_state(config[CONF_STATE])
         else:
             self._attr_is_on = None
             # No reading yet: unavailable once presence-available applies
@@ -74,19 +60,11 @@ class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
         """Update entity state attributes."""
         super().update_entity_state_attributes(msg)
         if CONF_STATE in msg:
-            self._attr_is_on = self._evaluate_sensor_state(msg[CONF_STATE])
+            self._attr_is_on = _parse_state(msg[CONF_STATE])
 
-    def _evaluate_sensor_state(self, value: Any) -> Any:
-        """Parse state."""
-        if value is None:
-            return None
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, str):
-            value = value.lower().strip()
-            if value in NodeRedBinarySensor.on_states:
-                return True
-        elif isinstance(value, (int, float)):
-            return value != 0
 
-        return False
+def _parse_state(value: Any) -> bool | None:
+    """Return whether a state from Node-RED means on, or None for no state."""
+    if isinstance(value, str) and value.lower().strip() in EXTRA_ON_STATES:
+        return True
+    return parse_on_state(value)

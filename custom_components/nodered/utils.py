@@ -4,13 +4,27 @@ from datetime import timedelta
 from typing import Any
 
 from awesomeversion import AwesomeVersion, AwesomeVersionException
+import voluptuous as vol
 
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.json import JSONEncoder
 
 from .const import CONTRIB_MIN_VERSION_NO_ECHO, CONTRIB_VERSION_DATA, DOMAIN
+
+
+def parse_on_state(value: Any) -> bool | None:
+    """Return whether a state from Node-RED means on, or None for no state.
+
+    Uses Home Assistant's boolean values; anything else is off.
+    """
+    if value is None:
+        return None
+    try:
+        return cv.boolean(value)
+    except vol.Invalid:
+        return False
 
 
 def contrib_announced_version(

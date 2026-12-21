@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_DATA, CONF_MESSAGE, CONF_OUTPUT_PATH, CONF_SWITCH
 from .data import NodeRedConfigEntry
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
+from .utils import parse_on_state
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -83,4 +84,5 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
     def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
         """Update the entity state attributes."""
         super().update_entity_state_attributes(msg)
-        self._attr_is_on = msg.get(CONF_STATE)
+        if CONF_STATE in msg:
+            self._attr_is_on = parse_on_state(msg[CONF_STATE])
