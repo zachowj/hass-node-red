@@ -40,7 +40,6 @@ from .const import (
     CONF_NAME,
     CONF_NODE_ID,
     CONF_OBJECT_ID,
-    CONF_OPTIONS,
     CONF_PAYLOAD,
     CONF_REMOVE,
     CONF_SERVER_ID,
@@ -90,8 +89,6 @@ class Setting:
     # For a default that depends on the entity, instead of default
     default_from: Callable[[NodeRedEntity], Any] | None = None
     convert: Callable[[NodeRedEntity, Any], Any] = _as_sent
-    # False while update_config doesn't change it
-    patch: bool = True
 
 
 class NodeRedEntity(Entity):
@@ -116,14 +113,13 @@ class NodeRedEntity(Entity):
         ),
         Setting(CONF_ICON, "_attr_icon"),
         Setting(CONF_ENTITY_PICTURE, "_attr_entity_picture"),
-        Setting(CONF_DEVICE_CLASS, "_attr_device_class", patch=False),
+        Setting(CONF_DEVICE_CLASS, "_attr_device_class"),
         Setting(
             CONF_ENTITY_CATEGORY,
             "_attr_entity_category",
             convert=lambda entity, value: entity.entity_category_mapper(value),
-            patch=False,
         ),
-        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_unit_of_measurement", patch=False),
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_unit_of_measurement"),
     )
 
     def __init__(
@@ -215,6 +211,16 @@ class NodeRedEntity(Entity):
                 self._apply_rediscovered_values(values)
             self._fit_value()
         self.async_write_ha_state()
+        self._update_registered_category()
+
+    @callback
+    def _update_registered_category(self) -> None:
+        """Put a new category in the registry, which HA only does when adding."""
+        entry = self.registry_entry
+        if entry is not None and entry.entity_category != self.entity_category:
+            async_get(self.hass).async_update_entity(
+                self.entity_id, entity_category=self.entity_category
+            )
 
     def _apply_rediscovered_values(self, values: dict[str, Any]) -> None:
         """Apply the values sent with a re-discovery, which are ignored here."""
@@ -225,25 +231,25 @@ class NodeRedEntity(Entity):
     def _apply_settings(self, settings: dict[str, Any], *, replace: bool) -> None:
         """Set the attributes of the settings table.
 
-        With replace, an omitted setting goes to its default. Otherwise it's
-        unchanged, as are empty strings and lists, and null is the default.
+        Null is the default. With replace, so is an omitted setting. Otherwise
+        an omitted setting is unchanged, as are empty strings and lists.
         """
         for setting in {setting.key: setting for setting in self.settings}.values():
             if not replace and (
-                not setting.patch
-                or setting.key not in settings
-                or settings[setting.key] in ("", [])
+                setting.key not in settings or settings[setting.key] in ("", [])
             ):
                 continue
-            if setting.key in settings and (
-                replace or settings[setting.key] is not None
-            ):
-                value = setting.convert(self, settings[setting.key])
+            if (sent := settings.get(setting.key)) is not None:
+                value = setting.convert(self, sent)
             elif setting.default_from is not None:
                 value = setting.default_from(self)
             else:
                 value = setting.default
             setattr(self, setting.attr, value)
+        self._drop_unsupported_settings()
+
+    def _drop_unsupported_settings(self) -> None:
+        """Clear the settings that the other settings don't allow."""
 
     @callback
     def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -401,9 +407,6 @@ class NodeRedEntity(Entity):
     def update_config(self, settings: dict[str, Any]) -> None:
         """Change the settings sent and leave the rest."""
         self._apply_settings(settings, replace=False)
-        # Not on the table: only a select reads it at discovery
-        if settings.get(CONF_OPTIONS):
-            self._attr_options = settings[CONF_OPTIONS]
 
     def update_discovery_device_info(self, msg: dict[str, Any]) -> None:
         """Update or remove device info for this entity based on discovery msg."""

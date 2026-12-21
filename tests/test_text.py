@@ -113,7 +113,7 @@ def test_update_discovery_config_applies_defaults(
     assert node._attr_native_max == text.DEFAULT_MAX_LENGTH
     assert node._attr_pattern is None
     assert isinstance(node._attr_mode, TextMode)
-    assert node._attr_mode.value == text.DEFAULT_MODE
+    assert node._attr_mode.value == "text"
 
 
 def test_update_discovery_config_applies_custom_values(

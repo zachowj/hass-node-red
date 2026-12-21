@@ -8,7 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_TEXT, HA_MAX_STATE_LENGTH
 from .data import NodeRedConfigEntry
-from .entity import NodeRedInputEntity, async_setup_discovery
+from .entity import NodeRedEntity, NodeRedInputEntity, Setting, async_setup_discovery
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -19,7 +19,6 @@ CONF_MODE = "mode"
 CONF_PATTERN = "pattern"
 CONF_STATE = "state"
 
-DEFAULT_MODE = "text"
 DEFAULT_MAX_LENGTH = 100
 DEFAULT_MIN_LENGTH = 0
 
@@ -34,6 +33,13 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedText, async_add_entities)
 
 
+def _convert_max_length(_entity: NodeRedEntity, value: Any) -> int:
+    """Cap the length at what Home Assistant can hold."""
+    if isinstance(value, int) and value >= 0:
+        return min(value, HA_MAX_STATE_LENGTH)
+    return DEFAULT_MAX_LENGTH
+
+
 # RestoreText types its restore data more narrowly than the wrapper that adds the
 # value version, which reads back the same through as_dict()
 class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
@@ -44,6 +50,23 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     update_attrs = (
         *NodeRedInputEntity.update_attrs,
         "_attr_native_value",
+    )
+    settings = (
+        *NodeRedInputEntity.settings,
+        Setting(CONF_MIN_LENGTH, "_attr_native_min", DEFAULT_MIN_LENGTH),
+        Setting(
+            CONF_MAX_LENGTH,
+            "_attr_native_max",
+            DEFAULT_MAX_LENGTH,
+            convert=_convert_max_length,
+        ),
+        Setting(CONF_PATTERN, "_attr_pattern"),
+        Setting(
+            CONF_MODE,
+            "_attr_mode",
+            TextMode.TEXT,
+            convert=lambda _entity, value: TextMode(value),
+        ),
     )
 
     async def async_get_restored_value(self) -> str | None:
@@ -73,16 +96,3 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     def value_from_node_red(self, state: Any) -> str:
         """Use the state as a string, since HA measures the value's length."""
         return str(state)
-
-    def update_discovery_config(self, settings: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(settings)
-
-        self._attr_native_min = self._config.get(CONF_MIN_LENGTH, DEFAULT_MIN_LENGTH)
-        cfg_max = self._config.get(CONF_MAX_LENGTH, DEFAULT_MAX_LENGTH)
-        if isinstance(cfg_max, int) and cfg_max >= 0:
-            self._attr_native_max = min(cfg_max, HA_MAX_STATE_LENGTH)
-        else:
-            self._attr_native_max = DEFAULT_MAX_LENGTH
-        self._attr_pattern = self._config.get(CONF_PATTERN, None)
-        self._attr_mode = TextMode(self._config.get(CONF_MODE, DEFAULT_MODE))

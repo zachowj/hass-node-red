@@ -17,9 +17,9 @@ from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCate
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_LAST_RESET, CONF_SENSOR, CONF_STATE_CLASS
+from .const import CONF_LAST_RESET, CONF_OPTIONS, CONF_SENSOR, CONF_STATE_CLASS
 from .data import NodeRedConfigEntry
-from .entity import NodeRedEntity, async_setup_discovery
+from .entity import NodeRedEntity, Setting, async_setup_discovery
 from .utils import contrib_supports_presence_available
 
 # Read-only, and Node-RED pushes the state
@@ -38,6 +38,20 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSensor, async_add_entities)
 
 
+def _parse_last_reset(entity: NodeRedEntity, last: str) -> datetime | None:
+    """Return last_reset, or None if it can't be parsed."""
+    try:
+        return parser.parse(last)
+    except (ValueError, TypeError, OverflowError):
+        _LOGGER.error(
+            "Invalid ISO date string (%s): %s requires last_reset to be "
+            "an iso date formatted string",
+            last,
+            entity.entity_id,
+        )
+        return None
+
+
 class NodeRedSensor(NodeRedEntity, SensorEntity):
     """Node-RED Sensor class."""
 
@@ -45,6 +59,14 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
     update_attrs = (
         *NodeRedEntity.update_attrs,
         "_attr_native_value",
+    )
+    settings = (
+        *NodeRedEntity.settings,
+        Setting(CONF_STATE_CLASS, "_attr_state_class"),
+        Setting(CONF_LAST_RESET, "_attr_last_reset", convert=_parse_last_reset),
+        Setting(CONF_OPTIONS, "_attr_options"),
+        # Replaces the common entry: a sensor converts from its native unit
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
     )
 
     def __init__(
@@ -55,19 +77,11 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
     ) -> None:
         """Initialize the sensor."""
         super().__init__(hass, config, connection)
-        self._attr_unit_of_measurement = None
-        # Only attempt conversion if a state was provided in discovery/config
-        if CONF_STATE in config:
-            self._attr_native_value = self.convert_state(config.get(CONF_STATE))
-        else:
-            self._attr_native_value = None
-            # No reading yet: unavailable once presence-available applies
-            if contrib_supports_presence_available(hass, connection):
-                self._attr_available = False
-        self._attr_native_unit_of_measurement = self._config.get(
-            CONF_UNIT_OF_MEASUREMENT
-        )
-        self._attr_state_class = self._config.get(CONF_STATE_CLASS)
+        # No reading yet: unavailable once presence-available applies
+        if CONF_STATE not in config and contrib_supports_presence_available(
+            hass, connection
+        ):
+            self._attr_available = False
 
     def convert_state(
         self, state: str | float | None
@@ -138,21 +152,13 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         if CONF_STATE in msg:
             self._attr_native_value = self.convert_state(msg.get(CONF_STATE))
 
-    def update_discovery_config(self, settings: dict[str, Any]) -> None:
-        """Update entity config."""
-        super().update_discovery_config(settings)
-        config = settings
-        self._attr_native_unit_of_measurement = config.get(CONF_UNIT_OF_MEASUREMENT)
-        self._attr_unit_of_measurement = None
-        self._attr_state_class = config.get(CONF_STATE_CLASS)
-        self._attr_last_reset = self._parse_last_reset(config.get(CONF_LAST_RESET))
-
-    def _parse_last_reset(self, last: str | None) -> datetime | None:
-        """Return last_reset, or None if it can't be used."""
-        if last is None:
-            return None
+    def _drop_unsupported_settings(self) -> None:
+        """Clear a last_reset that the state_class doesn't allow."""
         # Home Assistant raises when writing the state of any other sensor with one
-        if self.state_class != SensorStateClass.TOTAL:
+        if (
+            getattr(self, "_attr_last_reset", None) is not None
+            and self.state_class != SensorStateClass.TOTAL
+        ):
             _LOGGER.warning(
                 "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
                 "ignoring last_reset",
@@ -160,17 +166,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
                 self._node_id,
                 self.state_class,
             )
-            return None
-        try:
-            return parser.parse(last)
-        except (ValueError, TypeError, OverflowError):
-            _LOGGER.error(
-                "Invalid ISO date string (%s): %s requires last_reset to be "
-                "an iso date formatted string",
-                last,
-                self.entity_id,
-            )
-            return None
+            self._attr_last_reset = None
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category to Home Assistant entity category."""

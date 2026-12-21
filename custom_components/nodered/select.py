@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CONFIG, CONF_OPTIONS, CONF_SELECT
 from .data import NodeRedConfigEntry
-from .entity import NodeRedInputEntity, async_setup_discovery
+from .entity import NodeRedInputEntity, Setting, async_setup_discovery
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -35,6 +35,15 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     update_attrs = (
         *NodeRedInputEntity.update_attrs,
         "_attr_current_option",
+    )
+    settings = (
+        *NodeRedInputEntity.settings,
+        # Kept when not sent, as a select can't be without options
+        Setting(
+            CONF_OPTIONS,
+            "_attr_options",
+            default_from=lambda entity: getattr(entity, "_attr_options", []),
+        ),
     )
 
     async def async_get_restored_value(self) -> str | None:
@@ -74,10 +83,3 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
                 "A select needs at least one option", path=[CONF_CONFIG, CONF_OPTIONS]
             )
         super().validate_state()
-
-    def update_discovery_config(self, settings: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(settings)
-
-        if settings.get(CONF_OPTIONS) is not None:
-            self._attr_options = settings[CONF_OPTIONS]
