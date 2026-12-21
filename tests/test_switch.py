@@ -4,6 +4,8 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered.const import (
+    CONF_ATTRIBUTES,
+    CONF_AVAILABLE,
     CONF_CONFIG,
     CONF_DATA,
     CONF_MESSAGE,
@@ -107,6 +109,20 @@ def test_update_and_config(
 
     node.update_entity_state_attributes({CONF_STATE: False})
     assert node._attr_is_on is False
+
+    # string states are parsed like binary_sensor's
+    node.update_entity_state_attributes({CONF_STATE: "on"})
+    assert node._attr_is_on is True
+    node.update_entity_state_attributes({CONF_STATE: "off"})
+    assert node._attr_is_on is False
+
+    # attributes-only and availability-only updates keep the state
+    node.update_entity_state_attributes({CONF_ATTRIBUTES: {"a": 1}})
+    assert node._attr_is_on is False
+    assert node._attr_extra_state_attributes == {"a": 1}
+    node.update_entity_state_attributes({CONF_AVAILABLE: False})
+    assert node._attr_is_on is False
+    assert node._attr_available is False
 
     # without an icon, Home Assistant picks it
     node._node_id = "n-1"
