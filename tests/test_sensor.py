@@ -4,6 +4,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 import voluptuous as vol
 
 from custom_components.nodered.const import (
@@ -485,3 +487,29 @@ def test_update_discovery_config_overwrites_existing_last_reset(
 
     assert "last_reset" in node.__dict__
     assert node.last_reset == datetime.fromisoformat("2023-01-02T03:04:05+00:00")
+
+
+async def test_date_sensor_shows_only_the_date(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A date sensor drops the time, though Node-RED sends its class as a string."""
+    _ = config_entry
+    client = await hass_ws_client(hass)
+
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "nodered/discovery",
+            "component": "sensor",
+            "server_id": "s1",
+            "node_id": "n1",
+            "state": "2021-02-03T04:05:06+00:00",
+            "config": {"device_class": "date"},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.nodered_n1").state == "2021-02-03"
