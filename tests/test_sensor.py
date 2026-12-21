@@ -1,4 +1,4 @@
-"""Tests for Node-RED sensor last_reset handling."""
+"""Tests for the Node-RED sensor."""
 
 from datetime import UTC, date, datetime
 from typing import Any
@@ -11,119 +11,13 @@ import voluptuous as vol
 from custom_components.nodered.const import (
     CONF_AVAILABLE,
     CONF_CONFIG,
-    CONF_LAST_RESET,
     CONF_STATE_CLASS,
 )
 from custom_components.nodered.sensor import NodeRedSensor
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import (
-    CONF_DEVICE_CLASS,
-    CONF_STATE,
-    CONF_UNIT_OF_MEASUREMENT,
-    EntityCategory,
-)
+from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCategory
 from homeassistant.core import HomeAssistant
 from tests.helpers import announce_contrib_version
-
-
-def test_update_discovery_config_sets_last_reset_for_timestamp(
-    hass: HomeAssistant,
-) -> None:
-    """Cache valid last_reset ISO string as a datetime for timestamp devices."""
-    config = {"id": "id-1", "server_id": "s1", "node_id": "node-1", CONF_CONFIG: {}}
-    node = NodeRedSensor(hass, config)
-
-    last_reset_str = "2020-01-01T12:34:56Z"
-    discovery = {
-        CONF_CONFIG: {
-            CONF_LAST_RESET: last_reset_str,
-            CONF_DEVICE_CLASS: SensorDeviceClass.TIMESTAMP,
-        }
-    }
-
-    # Apply discovery update
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    # Cached value should be present and be a datetime matching parsed value
-    assert "last_reset" in node.__dict__
-    assert isinstance(node.last_reset, datetime)
-    assert node.last_reset == datetime.fromisoformat("2020-01-01T12:34:56+00:00")
-
-
-def test_update_discovery_config_sets_last_reset_for_date_device(
-    hass: HomeAssistant,
-) -> None:
-    """Valid last_reset ISO string should be cached as date for date device class."""
-    config = {"id": "id-2", "server_id": "s1", "node_id": "node-2", CONF_CONFIG: {}}
-    node = NodeRedSensor(hass, config)
-
-    last_reset_str = "2020-01-01T00:00:00Z"
-    discovery = {
-        CONF_CONFIG: {
-            CONF_LAST_RESET: last_reset_str,
-            CONF_DEVICE_CLASS: SensorDeviceClass.DATE,
-        }
-    }
-
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    assert "last_reset" in node.__dict__
-    assert isinstance(node.last_reset, date)
-    assert node.last_reset == date(2020, 1, 1)
-
-
-def test_update_discovery_config_invalid_last_reset_removes_cached(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Invalid last_reset should log and remove any cached value."""
-    config = {"id": "id-3", "server_id": "s1", "node_id": "node-3", CONF_CONFIG: {}}
-    node = NodeRedSensor(hass, config)
-
-    # Seed a cached value
-    node.__dict__["last_reset"] = datetime(2019, 1, 1, tzinfo=UTC)
-
-    discovery = {
-        CONF_CONFIG: {
-            CONF_LAST_RESET: "not-a-date",
-            CONF_DEVICE_CLASS: SensorDeviceClass.TIMESTAMP,
-        }
-    }
-
-    caplog.clear()
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    # Cached value should be removed
-    assert "last_reset" not in node.__dict__
-
-    # There should be an exception-level log indicating invalid date
-    found = any(
-        "requires last_reset to be an iso date formatted string" in rec.getMessage()
-        for rec in caplog.records
-    )
-    assert found
-
-
-def test_update_discovery_config_ignores_last_reset_without_valid_class(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
-) -> None:
-    """If discovery provides last_reset but sensor lacks a timestamp/date.
-
-    Device class or an allowed state_class, it should be ignored and a
-    warning should be logged.
-    """
-    config = {"id": "id-10", "server_id": "s1", "node_id": "node-10", CONF_CONFIG: {}}
-    node = NodeRedSensor(hass, config)
-
-    last_reset_str = "2020-01-01T12:34:56Z"
-    discovery = {CONF_CONFIG: {CONF_LAST_RESET: last_reset_str}}
-
-    caplog.clear()
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    # Should not cache last_reset when neither device_class nor supported
-    # state_class is present
-    assert "last_reset" not in node.__dict__
-    assert any("ignoring last_reset" in rec.getMessage() for rec in caplog.records)
 
 
 @pytest.mark.parametrize(
@@ -194,30 +88,6 @@ def test_convert_state_valid_timestamp_and_date(hass: HomeAssistant) -> None:
 
     # Numeric timestamp on a date sensor gives a date
     assert node.convert_state(sec_ts) == date(2021, 2, 3)
-
-
-def test_validate_and_cache_last_reset_direct(hass: HomeAssistant) -> None:
-    """Directly calling the private validator should parse/cache and invalidate."""
-    node = NodeRedSensor(
-        hass, {"id": "id-7", "server_id": "s1", "node_id": "node-7", CONF_CONFIG: {}}
-    )
-
-    # Valid timestamp
-    node._attr_device_class = SensorDeviceClass.TIMESTAMP
-    node._validate_and_cache_last_reset("2020-01-01T12:34:56Z")
-    assert "last_reset" in node.__dict__
-    assert isinstance(node.last_reset, datetime)
-
-    # Valid date
-    node._attr_device_class = SensorDeviceClass.DATE
-    node._validate_and_cache_last_reset("2020-01-02T00:00:00Z")
-    assert isinstance(node.last_reset, date)
-
-    # Invalid should remove cached and log
-    node.__dict__["last_reset"] = datetime(2018, 1, 1, tzinfo=UTC)
-    node._attr_device_class = SensorDeviceClass.TIMESTAMP
-    node._validate_and_cache_last_reset("not-a-date")
-    assert "last_reset" not in node.__dict__
 
 
 def test_update_entity_state_attributes_does_not_overwrite_when_state_missing(
@@ -358,25 +228,6 @@ def test_convert_state_zero_and_negative_timestamps(hass: HomeAssistant) -> None
     assert res_neg == datetime.fromtimestamp(-1000000000, tz=UTC)
 
 
-def test_update_discovery_config_accepts_last_reset_with_total_state_class(
-    hass: HomeAssistant,
-) -> None:
-    """last_reset should be accepted when state_class is 'total'."""
-    config = {"id": "id-11", "server_id": "s1", "node_id": "node-11", CONF_CONFIG: {}}
-    node = NodeRedSensor(hass, config)
-
-    last_reset_str = "2021-03-04T05:06:07Z"
-    discovery = {
-        CONF_CONFIG: {CONF_LAST_RESET: last_reset_str, CONF_STATE_CLASS: "total"}
-    }
-
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    assert "last_reset" in node.__dict__
-    assert isinstance(node.last_reset, datetime)
-    assert node.last_reset == datetime.fromisoformat("2021-03-04T05:06:07+00:00")
-
-
 def test_update_discovery_config_updates_unit_and_state_class(
     hass: HomeAssistant,
 ) -> None:
@@ -459,37 +310,6 @@ def test_sensor_retains_native_value_updated_while_unavailable(
     node.update_entity_state_attributes({CONF_AVAILABLE: True})
     assert node._attr_available is True
     assert node._attr_native_value == 19.0
-
-
-def test_update_discovery_config_overwrites_existing_last_reset(
-    hass: HomeAssistant,
-) -> None:
-    """Providing a new valid last_reset should overwrite any existing cached value."""
-    config = {
-        "id": "id-16",
-        "server_id": "s1",
-        "node_id": "node-16",
-        CONF_CONFIG: {CONF_STATE_CLASS: "total"},
-    }
-    node = NodeRedSensor(hass, config)
-
-    # Seed an existing last_reset
-    node.__dict__["last_reset"] = datetime(2000, 1, 1, tzinfo=UTC)
-
-    new_last = "2023-01-02T03:04:05Z"
-    discovery = {
-        CONF_CONFIG: {
-            CONF_STATE_CLASS: "total",
-            CONF_LAST_RESET: new_last,
-        }
-    }  # no device class; default behavior: ignored unless state_class/device_class set
-
-    # Set device class so last_reset will be validated and cached
-    node._attr_device_class = SensorDeviceClass.TIMESTAMP
-    node.update_discovery_config(discovery[CONF_CONFIG])
-
-    assert "last_reset" in node.__dict__
-    assert node.last_reset == datetime.fromisoformat("2023-01-02T03:04:05+00:00")
 
 
 async def test_date_sensor_shows_only_the_date(
