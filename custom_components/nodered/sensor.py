@@ -5,10 +5,13 @@ import logging
 from typing import Any
 
 from dateutil import parser
-from propcache.api import cached_property
 import voluptuous as vol
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCategory
 from homeassistant.core import HomeAssistant
@@ -65,11 +68,6 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
             CONF_UNIT_OF_MEASUREMENT
         )
         self._attr_state_class = self._config.get(CONF_STATE_CLASS)
-
-    @cached_property
-    def last_reset(self) -> datetime | None:
-        """Return the cached parsed last reset time for this sensor."""
-        return self.__dict__.get("last_reset")
 
     def convert_state(
         self, state: str | float | None
@@ -147,56 +145,32 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         self._attr_native_unit_of_measurement = config.get(CONF_UNIT_OF_MEASUREMENT)
         self._attr_unit_of_measurement = None
         self._attr_state_class = config.get(CONF_STATE_CLASS)
-        # Validate and cache last_reset from discovery config to surface invalid
-        # values immediately and to ensure the cached property reflects updates.
-        last = config.get(CONF_LAST_RESET)
-        if last is not None:
-            # Only cache last_reset when it makes sense for the sensor. Home
-            # Assistant will raise if last_reset is present for sensors that do
-            # not have a supported state_class (for example, None). Accept
-            # last_reset when the sensor has a timestamp/date device class or
-            # when the state_class indicates a total counter ("total" or
-            # "total_increasing"). Otherwise ignore and warn.
-            allowed_state_classes = {"total", "total_increasing"}
-            if self.device_class in [
-                SensorDeviceClass.TIMESTAMP,
-                SensorDeviceClass.DATE,
-            ] or (self.state_class in allowed_state_classes):
-                self._validate_and_cache_last_reset(last)
-            else:
-                _LOGGER.warning(
-                    "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
-                    "ignoring last_reset",
-                    self._attr_name,
-                    self._node_id,
-                    self.state_class,
-                )
-                # Ensure no stale cached value remains
-                if "last_reset" in self.__dict__:
-                    del self.__dict__["last_reset"]
+        self._attr_last_reset = self._parse_last_reset(config.get(CONF_LAST_RESET))
 
-    def _validate_and_cache_last_reset(self, last: str) -> None:
-        """Validate a last_reset ISO string and cache the parsed value.
-
-        Keeps the same logging and cache-invalidation behaviour as before.
-        """
+    def _parse_last_reset(self, last: str | None) -> datetime | None:
+        """Return last_reset, or None if it can't be used."""
+        if last is None:
+            return None
+        # Home Assistant raises when writing the state of any other sensor with one
+        if self.state_class != SensorStateClass.TOTAL:
+            _LOGGER.warning(
+                "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
+                "ignoring last_reset",
+                self._attr_name,
+                self._node_id,
+                self.state_class,
+            )
+            return None
         try:
-            parsed = parser.parse(last)
-        except (ValueError, TypeError):
+            return parser.parse(last)
+        except (ValueError, TypeError, OverflowError):
             _LOGGER.error(
                 "Invalid ISO date string (%s): %s requires last_reset to be "
                 "an iso date formatted string",
                 last,
                 self.entity_id,
             )
-            # Remove any cached value so it will be recomputed on next access
-            if "last_reset" in self.__dict__:
-                del self.__dict__["last_reset"]
-        else:
-            if self.device_class is SensorDeviceClass.DATE:
-                self.__dict__["last_reset"] = parsed.date()
-            else:
-                self.__dict__["last_reset"] = parsed
+            return None
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category to Home Assistant entity category."""
