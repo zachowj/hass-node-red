@@ -6,26 +6,26 @@ Entities are defined in Node-RED and show up in Home Assistant under the Node-RE
 
 | Home Assistant entity | Node-RED node | What you can do in Home Assistant |
 | --- | --- | --- |
-| Binary sensor | [Binary sensor](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/binary-sensor.html) | Read it |
-| Button | [Button](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/button.html) | Press it to start a flow |
-| Number | [Number](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/number.html) | Set a number |
-| Select | [Select](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/select.html) | Choose an option |
-| Sensor | [Sensor](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/sensor.html) | Read it |
-| Switch | [Switch](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/switch.html) | Turn it on or off |
-| Text | [Text](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/text.html) | Enter text |
-| Time | [Time entity](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/time-entity.html) | Set a time |
+| Binary sensor | [Binary sensor](/node/binary-sensor.md) | Read it |
+| Button | [Button](/node/button.md) | Press it to start a flow |
+| Number | [Number](/node/number.md) | Set a number |
+| Select | [Select](/node/select.md) | Choose an option |
+| Sensor | [Sensor](/node/sensor.md) | Read it |
+| Switch | [Switch](/node/switch.md) | Turn it on or off |
+| Text | [Text](/node/text.md) | Enter text |
+| Time | [Time entity](/node/time-entity.md) | Set a time |
 
 Switches are also used to turn [exposed nodes](./exposed-nodes.md) on and off.
 
 ## Creating, changing and removing
 
 - An entity is created when Node-RED registers it, usually when you deploy. Changes you deploy later update the same entity.
-- To remove an entity, delete its [entity config](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/entity-config.html) in Node-RED and deploy while Node-RED is connected to Home Assistant.
+- To remove an entity, delete its [entity config](/node/entity-config.md) in Node-RED and deploy while Node-RED is connected to Home Assistant.
 - If you delete an entity in Home Assistant but keep it in Node-RED, it is created again the next time Node-RED registers it.
 
 ## Devices
 
-Entities can be grouped into devices with a [device config](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/node/device-config.html) in Node-RED. If you delete such a device in Home Assistant, its entities are kept without a device.
+Entities can be grouped into devices with a [device config](/node/device-config.md) in Node-RED. If you delete such a device in Home Assistant, its entities are kept without a device.
 
 ## Setting values from either side
 
