@@ -677,7 +677,7 @@ async def test_update_config_null_goes_back_to_default(
     assert attributes["icon"] == "mdi:fan"
     assert attributes["entity_picture"] == "/local/new.png"
 
-    attributes = await update_config(3, dict.fromkeys([*changes, "options"]))
+    attributes = await update_config(3, dict.fromkeys(changes))
     assert attributes["friendly_name"] == "nodered n1"
     assert "entity_picture" not in attributes
     assert {key: attributes.get(key) for key in defaults} == defaults

@@ -29,6 +29,26 @@ In the other direction, Home Assistant sends button presses, switch changes and 
 - To remove an entity, delete its [entity config](/node/entity-config.md) in Node-RED and deploy while Node-RED is connected to Home Assistant.
 - If you delete an entity in Home Assistant but keep it in Node-RED, it is created again the next time Node-RED registers it.
 
+## Settings
+
+Settings are how Node-RED says an entity looks and behaves, such as its name, icon, limits or options. They have the same effect whether they arrive when the entity is created, when you deploy again, or from an update config action:
+
+- A deploy replaces all settings, so one you removed from the node goes back to its default.
+- Update config changes only the settings it sends. `null` restores a setting's default. An empty string or list is ignored.
+- Options of `null` leave the options as they are.
+- A name of `null` means the default name, `nodered` followed by the node's ID, not the device's name.
+
+A setting that can't be used, such as a minimum above the maximum, an invalid text pattern or a select without options, is rejected with an `invalid_config` error and nothing is changed. See [a setting is rejected](./troubleshooting.md#a-setting-is-rejected).
+
+When new settings no longer allow the current value:
+
+| Entity | What happens |
+| --- | --- |
+| Number | The value is moved inside the new limits, and Node-RED is told |
+| Select | The first option is selected, and Node-RED is told |
+| Text | The settings are rejected, unless the same message sends a newer text that meets them. A saved text that doesn't meet the settings is dropped when Home Assistant restarts |
+| Sensor | The settings are applied, and the state is unknown until Node-RED sends a new one |
+
 ## Devices
 
 Entities can be grouped into devices with a [device config](/node/device-config.md) in Node-RED. If you delete such a device in Home Assistant, its entities are kept without a device.

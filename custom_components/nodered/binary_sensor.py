@@ -2,7 +2,10 @@
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.components.lock import LockState
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, STATE_HOME, STATE_OPEN
@@ -35,6 +38,7 @@ class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
     """Node-RED binary-sensor class."""
 
     component = CONF_BINARY_SENSOR
+    device_classes = BinarySensorDeviceClass
     update_attrs = (
         *NodeRedEntity.update_attrs,
         "_attr_is_on",

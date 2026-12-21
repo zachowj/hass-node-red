@@ -1,5 +1,6 @@
 """Sensor platform for nodered."""
 
+import re
 from typing import Any
 
 from homeassistant.components.text import RestoreText, TextMode
@@ -8,7 +9,15 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_TEXT, HA_MAX_STATE_LENGTH
 from .data import NodeRedConfigEntry
-from .entity import NodeRedEntity, NodeRedInputEntity, Setting, async_setup_discovery
+from .entity import (
+    NodeRedEntity,
+    NodeRedInputEntity,
+    Setting,
+    async_setup_discovery,
+    convert_setting,
+    number_setting,
+)
+from .errors import InvalidSettingError
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -40,6 +49,19 @@ def _convert_max_length(_entity: NodeRedEntity, value: Any) -> int:
     return DEFAULT_MAX_LENGTH
 
 
+def _convert_pattern(_entity: NodeRedEntity, value: Any) -> Any:
+    """Compile the pattern now, as writing the state with a bad one raises."""
+    try:
+        re.compile(value)
+    except (re.error, TypeError, OverflowError) as err:
+        raise InvalidSettingError("invalid_pattern", pattern=value, error=err) from err
+    return value
+
+
+def _convert_mode(_entity: NodeRedEntity, value: Any) -> TextMode:
+    return convert_setting(CONF_MODE, TextMode, value)
+
+
 # RestoreText types its restore data more narrowly than the wrapper that adds the
 # value version, which reads back the same through as_dict()
 class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
@@ -53,21 +75,20 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     )
     settings = (
         *NodeRedInputEntity.settings,
-        Setting(CONF_MIN_LENGTH, "_attr_native_min", DEFAULT_MIN_LENGTH),
+        number_setting(CONF_MIN_LENGTH, "_attr_native_min", DEFAULT_MIN_LENGTH),
         Setting(
             CONF_MAX_LENGTH,
             "_attr_native_max",
             DEFAULT_MAX_LENGTH,
             convert=_convert_max_length,
         ),
-        Setting(CONF_PATTERN, "_attr_pattern"),
-        Setting(
-            CONF_MODE,
-            "_attr_mode",
-            TextMode.TEXT,
-            convert=lambda _entity, value: TextMode(value),
-        ),
+        Setting(CONF_PATTERN, "_attr_pattern", convert=_convert_pattern),
+        Setting(CONF_MODE, "_attr_mode", TextMode.TEXT, convert=_convert_mode),
     )
+
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Check the lengths against each other."""
+        self._check_range(values, CONF_MIN_LENGTH, CONF_MAX_LENGTH)
 
     async def async_get_restored_value(self) -> str | None:
         """Return the text saved before Home Assistant restarted, if any."""

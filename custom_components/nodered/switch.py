@@ -3,6 +3,7 @@
 import logging
 from typing import Any
 
+from homeassistant.components.switch import SwitchDeviceClass
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, CONF_TYPE, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
@@ -40,6 +41,7 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
     """Node-RED Switch class."""
 
     component = CONF_SWITCH
+    device_classes = SwitchDeviceClass
     update_attrs = (
         *NodeRedBidirectionalEntity.update_attrs,
         "_attr_is_on",

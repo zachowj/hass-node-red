@@ -7,10 +7,11 @@ from collections import deque
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from enum import StrEnum
 import logging
 import re
 from time import monotonic
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
 
 import voluptuous as vol
 
@@ -56,6 +57,7 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
+from .errors import InvalidSettingError
 from .message import split_message
 from .subscriptions import async_subscribe
 from .utils import async_get_device, contrib_echoes_value_change
@@ -75,8 +77,49 @@ class MissingConfigError(TypeError):
     """Raised when config is missing required values."""
 
 
+# What convert returns for a setting to leave alone
+IGNORED = object()
+
+
 def _as_sent(_entity: NodeRedEntity, value: Any) -> Any:
     return value
+
+
+def convert_setting[T](key: str, convert: Callable[[Any], T], value: Any) -> T:
+    """Convert a setting's value, or raise InvalidSettingError."""
+    try:
+        return convert(value)
+    except (ValueError, TypeError) as err:
+        raise InvalidSettingError("invalid_value", setting=key, value=value) from err
+
+
+def number_setting(key: str, attr: str, default: float) -> Setting:
+    """Return a setting that takes a number."""
+
+    def convert(_entity: NodeRedEntity, value: Any) -> float:
+        if isinstance(value, (int, float)):
+            return value
+        return convert_setting(key, float, value)
+
+    return Setting(key, attr, default, convert=convert)
+
+
+def known_class(
+    entity: NodeRedEntity, key: str, classes: type[StrEnum] | None, value: Any
+) -> Any:
+    """Return the class, or IGNORED if this Home Assistant doesn't know it."""
+    # An unset field in Node-RED
+    if value == "":
+        return None
+    if classes is None or value in list(classes):
+        return value
+    _LOGGER.warning(
+        "Node %s: ignoring unknown %s %r",
+        entity.node_id,
+        key,
+        value,
+    )
+    return IGNORED
 
 
 @dataclass(frozen=True)
@@ -89,6 +132,17 @@ class Setting:
     # For a default that depends on the entity, instead of default
     default_from: Callable[[NodeRedEntity], Any] | None = None
     convert: Callable[[NodeRedEntity, Any], Any] = _as_sent
+    # Null leaves the setting as it is, instead of being its default
+    null_is_ignored: bool = False
+
+
+class AppliedSettings(NamedTuple):
+    """What is left to tell Node-RED about applied settings."""
+
+    # The value was changed to fit
+    send_value_change: bool
+    # Node-RED is missing the value kept
+    unsynced: bool
 
 
 class NodeRedEntity(Entity):
@@ -98,13 +152,17 @@ class NodeRedEntity(Entity):
     _attr_has_entity_name = True
     # Always set, unlike on Entity
     _attr_unique_id: str
+    # The settings from the last discovery, as sent
+    _config: dict[str, Any]
+    # The device classes the platform knows, if it has any
+    device_classes: ClassVar[type[StrEnum] | None] = None
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
         "_attr_extra_state_attributes",
     )
-    # A later entry for a key replaces an earlier one. Applied in order, so the
-    # name is set for conversions that log it. Covered by undo like update_attrs.
+    # A later entry for a key replaces an earlier one. Covered by undo like
+    # update_attrs.
     settings: ClassVar[tuple[Setting, ...]] = (
         Setting(
             CONF_NAME,
@@ -113,7 +171,13 @@ class NodeRedEntity(Entity):
         ),
         Setting(CONF_ICON, "_attr_icon"),
         Setting(CONF_ENTITY_PICTURE, "_attr_entity_picture"),
-        Setting(CONF_DEVICE_CLASS, "_attr_device_class"),
+        Setting(
+            CONF_DEVICE_CLASS,
+            "_attr_device_class",
+            convert=lambda entity, value: known_class(
+                entity, CONF_DEVICE_CLASS, entity.device_classes, value
+            ),
+        ),
         Setting(
             CONF_ENTITY_CATEGORY,
             "_attr_entity_category",
@@ -163,6 +227,8 @@ class NodeRedEntity(Entity):
         if settings is None:
             raise MissingConfigError(f"{type(self).__name__} requires 'config'")
         self.update_discovery_config(settings)
+        # Before there is a value, so only the settings can be at fault
+        self._check_writable()
         self._request_entity_id_from_object_id(settings)
         self.update_entity_state_attributes(values)
         # Also runs when adding the entity is aborted
@@ -186,30 +252,40 @@ class NodeRedEntity(Entity):
     @callback
     def handle_config_update(self, settings: dict[str, Any] | None) -> None:
         """Change the settings sent and leave the rest."""
-        self._apply(settings, {}, replace=False)
+        changes = self._setting_changes(settings or {}, replace=False)
+        self._write_applied(self._apply(changes, {}, replace=False))
 
     @callback
     def _apply(
         self,
-        settings: dict[str, Any] | None,
+        changes: dict[str, Any],
         values: dict[str, Any],
         *,
         replace: bool,
-    ) -> None:
-        """Apply new settings to an added entity and write its state.
+    ) -> AppliedSettings:
+        """Apply checked settings to an added entity, without writing its state.
 
-        With replace, as on re-discovery, an omitted setting goes to its default.
-        A failure leaves the entity as it was.
+        With replace, as on re-discovery, the values are compared with the
+        entity's. Returns what _write_applied has to tell Node-RED. A failure
+        raises InvalidSettingError and leaves the entity as it was.
         """
         with self._undo_on_error():
-            if settings is not None:
-                if replace:
-                    self.update_discovery_config(settings)
-                else:
-                    self.update_config(settings)
-            if replace:
-                self._apply_rediscovered_values(values)
-            self._fit_value()
+            self._assign_settings(changes)
+            unsynced = replace and self._apply_rediscovered_values(values)
+            send_value_change = self._fit_value()
+            self._check_writable()
+        return AppliedSettings(send_value_change, unsynced)
+
+    def _check_writable(self) -> None:
+        """Raise InvalidSettingError if the settings stop the state being written."""
+        try:
+            self.validate_state()
+        except vol.Invalid as err:
+            raise InvalidSettingError("invalid_settings", error=err) from err
+
+    @callback
+    def _write_applied(self, applied: AppliedSettings) -> None:
+        """Write the state of applied settings."""
         self.async_write_ha_state()
         self._update_registered_category()
 
@@ -222,30 +298,83 @@ class NodeRedEntity(Entity):
                 self.entity_id, entity_category=self.entity_category
             )
 
-    def _apply_rediscovered_values(self, values: dict[str, Any]) -> None:
-        """Apply the values sent with a re-discovery, which are ignored here."""
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> bool:
+        """Apply the values sent with a re-discovery, which are ignored here.
 
-    def _fit_value(self) -> None:
-        """Make the value fit new settings."""
+        Returns whether Node-RED is missing the value kept.
+        """
+        return False
 
-    def _apply_settings(self, settings: dict[str, Any], *, replace: bool) -> None:
-        """Set the attributes of the settings table.
+    def _fit_value(self) -> bool:
+        """Make the value fit new settings.
+
+        Returns whether to send Node-RED value_change for it.
+
+        Raises InvalidSettingError if the value rules the settings out.
+        """
+        return False
+
+    def _setting_changes(
+        self, settings: dict[str, Any], *, replace: bool
+    ) -> dict[str, Any]:
+        """Return the attributes the settings change, converted and checked.
 
         Null is the default. With replace, so is an omitted setting. Otherwise
-        an omitted setting is unchanged, as are empty strings and lists.
+        an omitted setting is unchanged, as are empty strings and lists. Raises
+        InvalidSettingError, without having changed anything.
         """
+        changes: dict[str, Any] = {}
         for setting in {setting.key: setting for setting in self.settings}.values():
             if not replace and (
                 setting.key not in settings or settings[setting.key] in ("", [])
             ):
                 continue
+            value = IGNORED
+            if setting.null_is_ignored and settings.get(setting.key) is None:
+                continue
             if (sent := settings.get(setting.key)) is not None:
                 value = setting.convert(self, sent)
-            elif setting.default_from is not None:
-                value = setting.default_from(self)
-            else:
-                value = setting.default
-            setattr(self, setting.attr, value)
+                if value is IGNORED and not replace:
+                    continue
+            if value is IGNORED:
+                value = (
+                    setting.default_from(self)
+                    if setting.default_from is not None
+                    else setting.default
+                )
+            changes[setting.attr] = value
+        self._check_settings(
+            {
+                setting.attr: getattr(self, setting.attr, None)
+                for setting in self.settings
+            }
+            | changes
+        )
+        return changes
+
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Raise InvalidSettingError if the settings don't work together.
+
+        Takes what each setting's attribute would be.
+        """
+
+    def _check_range(self, values: dict[str, Any], min_key: str, max_key: str) -> None:
+        """Raise InvalidSettingError if the minimum setting is above the maximum."""
+        attrs = {setting.key: setting.attr for setting in self.settings}
+        minimum, maximum = values[attrs[min_key]], values[attrs[max_key]]
+        if minimum > maximum:
+            raise InvalidSettingError(
+                "min_above_max",
+                min_setting=min_key,
+                min_value=minimum,
+                max_setting=max_key,
+                max_value=maximum,
+            )
+
+    def _assign_settings(self, changes: dict[str, Any]) -> None:
+        """Set the attributes of checked settings."""
+        for attr, value in changes.items():
+            setattr(self, attr, value)
         self._drop_unsupported_settings()
 
     def _drop_unsupported_settings(self) -> None:
@@ -330,9 +459,35 @@ class NodeRedEntity(Entity):
             self.hass.async_create_task(self._async_remove_from_hass())
             return
 
-        self.update_discovery_device_info(msg)
         settings, values = split_message(msg)
-        self._apply(settings, values, replace=True)
+        try:
+            # Undoes the settings and value if the device can't be applied
+            with self._undo_on_error():
+                changes = (
+                    {}
+                    if settings is None
+                    else self._setting_changes(settings, replace=True)
+                )
+                # Before anything moves, as the value can rule the settings out
+                applied = self._apply(changes, values, replace=True)
+                self.update_discovery_device_info(msg)
+        except InvalidSettingError:
+            self._reject_discovery()
+            raise
+        self._accept_discovery(msg, connection)
+        self._write_applied(applied)
+        if settings is not None:
+            self._config = settings
+
+    @callback
+    def _accept_discovery(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Prepare for a re-discovery whose settings can be used."""
+
+    @callback
+    def _reject_discovery(self) -> None:
+        """React to a re-discovery with a bad setting, which changes nothing."""
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category strings to Home Assistant EntityCategory."""
@@ -401,12 +556,8 @@ class NodeRedEntity(Entity):
 
     def update_discovery_config(self, settings: dict[str, Any]) -> None:
         """Replace all settings with a discovery's."""
-        self._apply_settings(settings, replace=True)
-        self._config: dict[str, Any] = settings
-
-    def update_config(self, settings: dict[str, Any]) -> None:
-        """Change the settings sent and leave the rest."""
-        self._apply_settings(settings, replace=False)
+        self._assign_settings(self._setting_changes(settings, replace=True))
+        self._config = settings
 
     def update_discovery_device_info(self, msg: dict[str, Any]) -> None:
         """Update or remove device info for this entity based on discovery msg."""
@@ -536,6 +687,11 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         """Detach the Subscription: an entity never added is never removed."""
         self._detach()
 
+    @property
+    def available(self) -> bool:
+        """Return False without a Subscription, whatever Node-RED last said."""
+        return not self._subscription.closed and super().available
+
     @callback
     def send_event(self, event: dict[str, Any]) -> None:
         """Send an event to Node-RED on the discovery's subscription."""
@@ -556,7 +712,7 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         self.async_write_ha_state()
 
     @callback
-    def handle_discovery_update(
+    def _accept_discovery(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
         """Move to the re-discovery's connection and subscription.
@@ -564,11 +720,16 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         The old connection may close after the re-discovery, as when Home
         Assistant notices a dropped connection only after Node-RED reconnects.
         """
-        if not msg.get(CONF_REMOVE) and CONF_ID in msg:
+        if CONF_ID in msg:
             self._detach()
             self._attr_available = msg.get(CONF_AVAILABLE, True)
             self._subscribe(connection, msg[CONF_ID])
-        super().handle_discovery_update(msg, connection)
+
+    @callback
+    def _reject_discovery(self) -> None:
+        """Go unavailable with no Subscription: the node isn't in effect."""
+        self._detach()
+        self.handle_lost_connection()
 
 
 class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
@@ -576,6 +737,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
 
     # The _attr_ that holds the entity's value
     value_attr: ClassVar[str] = "_attr_native_value"
+    update_attrs = (*NodeRedBidirectionalEntity.update_attrs, "_value_version")
     # (time sent, value) for each value_change an older contrib will echo.
     # None until the first value_change is sent, False if contrib doesn't echo.
     _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
@@ -811,25 +973,27 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
         super().handle_lost_connection()
 
     @callback
-    def handle_discovery_update(
+    def _accept_discovery(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
         """Forget values sent on the old subscription."""
         if CONF_ID in msg:
             self._pending_echoes = None
-        super().handle_discovery_update(msg, connection)
+        super()._accept_discovery(msg, connection)
 
-    def _apply_rediscovered_values(self, values: dict[str, Any]) -> None:
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> bool:
         """Compare Node-RED's value with the entity's.
 
         Without Node-RED's version, the state is ignored and the value kept.
         """
         if CONF_STATE in values and CONF_VERSION in values:
-            self._sync_rediscovered_value(values[CONF_STATE], values[CONF_VERSION])
+            return self._sync_rediscovered_value(
+                values[CONF_STATE], values[CONF_VERSION]
+            )
+        return False
 
-    @callback
-    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> None:
-        """Apply Node-RED's value unless it's older, and send what it's missing.
+    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> bool:
+        """Apply Node-RED's value unless it's older, and return if it's missing one.
 
         A value from Node-RED that the entity rejects is replaced by the
         entity's own value.
@@ -853,9 +1017,18 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
                     self._value_version = contrib_version
                 elif self.input_value != previous:
                     self._value_version += 1
-                if self._value_version == contrib_version:
-                    return
-        self.send_entity_sync()
+                return self._value_version != contrib_version
+        return True
+
+    @callback
+    def _write_applied(self, applied: AppliedSettings) -> None:
+        """Write the state, and tell Node-RED about a value it doesn't have."""
+        super()._write_applied(applied)
+        # value_change carries the value and version, so it covers a sync too
+        if applied.send_value_change:
+            self.send_value_change(self.input_value)
+        elif applied.unsynced:
+            self.send_entity_sync()
 
     @callback
     def send_entity_sync(self) -> None:
