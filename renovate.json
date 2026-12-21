@@ -27,6 +27,11 @@
       "groupName": "home assistant"
     },
     {
+      "description": "Python follows Home Assistant; bump by hand",
+      "matchFileNames": [".python-version"],
+      "enabled": false
+    },
+    {
       "matchFileNames": ["requirements_test_min.txt"],
       "enabled": false
     },
