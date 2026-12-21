@@ -48,7 +48,7 @@ CI also runs HACS and hassfest validation. Commits follow Conventional Commits; 
 
 Adding a platform: add the module, the `CONF_*` constant, add it to `SUPPORTED_COMPONENTS`, and subclass `NodeRedEntity` using `async_setup_discovery`.
 
-When adding a platform, action or user-facing error, check the affected [quality scale rules](https://contributors.home-assistant.io/core/quality-scale/rules/) and update `custom_components/nodered/quality_scale.yaml`. See `docs/adr/0001-follow-quality-scale.md`.
+When adding a platform, action or user-facing error, check the affected [quality scale rules](https://contributors.home-assistant.io/core/quality-scale/rules/) and update `custom_components/nodered/quality_scale.yaml`. See `agents/adr/0001-follow-quality-scale.md`.
 
 ## Conventions
 - Imports at module top (tests too); inline imports only with a comment explaining why (e.g. circular import). Type-only imports go in `if TYPE_CHECKING:`.
@@ -60,12 +60,12 @@ When adding a platform, action or user-facing error, check the affected [quality
 
 ### Issue tracker
 
-GitHub Issues on `zachowj/hass-node-red` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `zachowj/hass-node-red` via the `gh` CLI. See `agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default roles; `needs-info` is the label for needs-info. See `docs/agents/triage-labels.md`.
+Default roles; `needs-info` is the label for needs-info. See `agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` + `agents/adr/` at the repo root. See `agents/domain.md`.
