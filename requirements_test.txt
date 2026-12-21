@@ -4,7 +4,7 @@ pytest-timeout
 hassil
 # The conversation integration's own requirements, which the sentence tests load.
 # Match its manifest.json in the Home Assistant that pytest-homeassistant installs
-gazetteer-matcher==1.1.0
+gazetteer-matcher==1.2.0
 home-assistant-intents==2026.12.1
 # The bluetooth fixture patches habluetooth; match the bluetooth manifest.json too
 habluetooth==7.2.1
