@@ -76,11 +76,11 @@ def test_node_red_time_update_state_and_discovery(
     assert nrt._attr_native_value == dt_time(9, 10, 11)
 
     # Discovery config without icon leaves it to Home Assistant
-    nrt.update_discovery_config({CONF_CONFIG: {}})
+    nrt.update_discovery_config({})
     assert nrt._attr_icon is None
 
     # Discovery config with icon overrides
-    nrt.update_discovery_config({CONF_CONFIG: {CONF_ICON: "mdi:clock"}})
+    nrt.update_discovery_config({CONF_ICON: "mdi:clock"})
     assert nrt._attr_icon == "mdi:clock"
 
 

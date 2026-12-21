@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 import logging
 import re
 from time import monotonic
@@ -34,7 +35,6 @@ from homeassistant.util import slugify
 from .const import (
     CONF_ATTRIBUTES,
     CONF_AVAILABLE,
-    CONF_CONFIG,
     CONF_DEVICE_INFO,
     CONF_ENTITY_PICTURE,
     CONF_NAME,
@@ -57,6 +57,7 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
+from .message import split_message
 from .subscriptions import async_subscribe
 from .utils import async_get_device, contrib_echoes_value_change
 
@@ -75,6 +76,24 @@ class MissingConfigError(TypeError):
     """Raised when config is missing required values."""
 
 
+def _as_sent(_entity: NodeRedEntity, value: Any) -> Any:
+    return value
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One thing Node-RED can say about how an entity looks and behaves."""
+
+    key: str
+    attr: str
+    default: Any = None
+    # For a default that depends on the entity, instead of default
+    default_from: Callable[[NodeRedEntity], Any] | None = None
+    convert: Callable[[NodeRedEntity, Any], Any] = _as_sent
+    # False while update_config doesn't change it
+    patch: bool = True
+
+
 class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
@@ -86,6 +105,25 @@ class NodeRedEntity(Entity):
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
         "_attr_extra_state_attributes",
+    )
+    # A later entry for a key replaces an earlier one. Applied in order, so the
+    # name is set for conversions that log it. Covered by undo like update_attrs.
+    settings: ClassVar[tuple[Setting, ...]] = (
+        Setting(
+            CONF_NAME,
+            "_attr_name",
+            default_from=lambda entity: entity._default_name,  # noqa: SLF001
+        ),
+        Setting(CONF_ICON, "_attr_icon"),
+        Setting(CONF_ENTITY_PICTURE, "_attr_entity_picture"),
+        Setting(CONF_DEVICE_CLASS, "_attr_device_class", patch=False),
+        Setting(
+            CONF_ENTITY_CATEGORY,
+            "_attr_entity_category",
+            convert=lambda entity, value: entity.entity_category_mapper(value),
+            patch=False,
+        ),
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_unit_of_measurement", patch=False),
     )
 
     def __init__(
@@ -125,9 +163,12 @@ class NodeRedEntity(Entity):
         else:
             self._attr_device_info = None
 
-        self.update_discovery_config(config)
-        self._request_entity_id_from_object_id(config)
-        self.update_entity_state_attributes(config)
+        settings, values = split_message(config)
+        if settings is None:
+            raise MissingConfigError(f"{type(self).__name__} requires 'config'")
+        self.update_discovery_config(settings)
+        self._request_entity_id_from_object_id(settings)
+        self.update_entity_state_attributes(values)
         # Also runs when adding the entity is aborted
         self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
 
@@ -147,10 +188,62 @@ class NodeRedEntity(Entity):
         return self._config
 
     @callback
-    def handle_config_update(self, msg: dict[str, Any]) -> None:
-        """Handle an incoming config update and write state."""
-        self.update_config(msg)
+    def handle_config_update(self, settings: dict[str, Any] | None) -> None:
+        """Change the settings sent and leave the rest."""
+        self._apply(settings, {}, replace=False)
+
+    @callback
+    def _apply(
+        self,
+        settings: dict[str, Any] | None,
+        values: dict[str, Any],
+        *,
+        replace: bool,
+    ) -> None:
+        """Apply new settings to an added entity and write its state.
+
+        With replace, as on re-discovery, an omitted setting goes to its default.
+        A failure leaves the entity as it was.
+        """
+        with self._undo_on_error():
+            if settings is not None:
+                if replace:
+                    self.update_discovery_config(settings)
+                else:
+                    self.update_config(settings)
+            if replace:
+                self._apply_rediscovered_values(values)
+            self._fit_value()
         self.async_write_ha_state()
+
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> None:
+        """Apply the values sent with a re-discovery, which are ignored here."""
+
+    def _fit_value(self) -> None:
+        """Make the value fit new settings."""
+
+    def _apply_settings(self, settings: dict[str, Any], *, replace: bool) -> None:
+        """Set the attributes of the settings table.
+
+        With replace, an omitted setting goes to its default. Otherwise it's
+        unchanged, as are empty strings and lists, and null is the default.
+        """
+        for setting in {setting.key: setting for setting in self.settings}.values():
+            if not replace and (
+                not setting.patch
+                or setting.key not in settings
+                or settings[setting.key] in ("", [])
+            ):
+                continue
+            if setting.key in settings and (
+                replace or settings[setting.key] is not None
+            ):
+                value = setting.convert(self, settings[setting.key])
+            elif setting.default_from is not None:
+                value = setting.default_from(self)
+            else:
+                value = setting.default
+            setattr(self, setting.attr, value)
 
     @callback
     def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -166,11 +259,12 @@ class NodeRedEntity(Entity):
 
     @contextmanager
     def _undo_on_error(self) -> Generator[None]:
-        """Restore the update attributes if the block raises.
+        """Restore the update and setting attributes if the block raises.
 
         The block must not await, so nothing else can read a rejected update.
         """
-        saved = {name: getattr(self, name, _UNSET) for name in self.update_attrs}
+        names = (*self.update_attrs, *(setting.attr for setting in self.settings))
+        saved = {name: getattr(self, name, _UNSET) for name in names}
         try:
             yield
         except Exception:
@@ -231,9 +325,8 @@ class NodeRedEntity(Entity):
             return
 
         self.update_discovery_device_info(msg)
-        if CONF_CONFIG in msg:
-            self.update_discovery_config(msg)
-        self.async_write_ha_state()
+        settings, values = split_message(msg)
+        self._apply(settings, values, replace=True)
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category strings to Home Assistant EntityCategory."""
@@ -300,38 +393,17 @@ class NodeRedEntity(Entity):
         """Return the name to use when Node-RED doesn't set one."""
         return f"{DOMAIN} {self._node_id}"
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Apply discovery config fields to the entity attributes."""
-        self._config: dict[str, Any] = msg[CONF_CONFIG]
-        self._attr_icon = self._config.get(CONF_ICON)
-        self._attr_name = self._config.get(CONF_NAME, self._default_name)
-        self._attr_device_class = self._config.get(CONF_DEVICE_CLASS)
-        self._attr_entity_category = self.entity_category_mapper(
-            self._config.get(CONF_ENTITY_CATEGORY)
-        )
-        self._attr_entity_picture = self._config.get(CONF_ENTITY_PICTURE)
-        self._attr_unit_of_measurement = self._config.get(CONF_UNIT_OF_MEASUREMENT)
+    def update_discovery_config(self, settings: dict[str, Any]) -> None:
+        """Replace all settings with a discovery's."""
+        self._apply_settings(settings, replace=True)
+        self._config: dict[str, Any] = settings
 
-    def update_config(self, msg: dict[str, Any]) -> None:
-        """Apply runtime config updates to the entity.
-
-        A null setting goes back to its default, as if discovery had left it
-        out. Other empty values are ignored.
-        """
-        config = msg.get(CONF_CONFIG, {})
-
-        for key, default in (
-            (CONF_NAME, self._default_name),
-            (CONF_ICON, None),
-            (CONF_ENTITY_PICTURE, None),
-        ):
-            value = config.get(key, "")
-            if value is None:
-                setattr(self, f"_attr_{key}", default)
-            elif value:
-                setattr(self, f"_attr_{key}", value)
-        if config.get(CONF_OPTIONS):
-            self._attr_options = config.get(CONF_OPTIONS)
+    def update_config(self, settings: dict[str, Any]) -> None:
+        """Change the settings sent and leave the rest."""
+        self._apply_settings(settings, replace=False)
+        # Not on the table: only a select reads it at discovery
+        if settings.get(CONF_OPTIONS):
+            self._attr_options = settings[CONF_OPTIONS]
 
     def update_discovery_device_info(self, msg: dict[str, Any]) -> None:
         """Update or remove device info for this entity based on discovery msg."""
@@ -378,15 +450,15 @@ class NodeRedEntity(Entity):
         if entity_id is not None:
             entity_registry.async_update_entity(entity_id, device_id=device.id)
 
-    def _request_entity_id_from_object_id(self, config: dict[str, Any]) -> None:
-        """Ask Home Assistant for an entity_id based on the config's object_id.
+    def _request_entity_id_from_object_id(self, settings: dict[str, Any]) -> None:
+        """Ask Home Assistant for an entity_id based on object_id, at creation only.
 
         Home Assistant only uses the request when the unique_id isn't
         registered yet, so it never renames an existing entity. Sets
         `_requested_entity_id` when a request was made.
         """
         self._requested_entity_id = None
-        object_id = config.get(CONF_CONFIG, {}).get(CONF_OBJECT_ID)
+        object_id = settings.get(CONF_OBJECT_ID)
         if not isinstance(object_id, str) or not object_id.strip():
             return
         if async_get(self.hass).async_get_entity_id(
@@ -739,15 +811,18 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
     def handle_discovery_update(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
-        """Forget values sent on the old subscription, then compare values.
-
-        Without Node-RED's version, the state is ignored and the value kept.
-        """
+        """Forget values sent on the old subscription."""
         if CONF_ID in msg:
             self._pending_echoes = None
         super().handle_discovery_update(msg, connection)
-        if not msg.get(CONF_REMOVE) and CONF_STATE in msg and CONF_VERSION in msg:
-            self._sync_rediscovered_value(msg[CONF_STATE], msg[CONF_VERSION])
+
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> None:
+        """Compare Node-RED's value with the entity's.
+
+        Without Node-RED's version, the state is ignored and the value kept.
+        """
+        if CONF_STATE in values and CONF_VERSION in values:
+            self._sync_rediscovered_value(values[CONF_STATE], values[CONF_VERSION])
 
     @callback
     def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> None:
@@ -775,7 +850,6 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
                     self._value_version = contrib_version
                 elif self.input_value != previous:
                     self._value_version += 1
-                self.async_write_ha_state()
                 if self._value_version == contrib_version:
                     return
         self.send_entity_sync()

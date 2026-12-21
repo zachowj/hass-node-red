@@ -74,9 +74,9 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
         """Use the state as a string, since HA measures the value's length."""
         return str(state)
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
+    def update_discovery_config(self, settings: dict[str, Any]) -> None:
         """Update the entity config."""
-        super().update_discovery_config(msg)
+        super().update_discovery_config(settings)
 
         self._attr_native_min = self._config.get(CONF_MIN_LENGTH, DEFAULT_MIN_LENGTH)
         cfg_max = self._config.get(CONF_MAX_LENGTH, DEFAULT_MAX_LENGTH)

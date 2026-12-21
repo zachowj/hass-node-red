@@ -42,7 +42,7 @@ def test_update_discovery_config_sets_last_reset_for_timestamp(
     }
 
     # Apply discovery update
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     # Cached value should be present and be a datetime matching parsed value
     assert "last_reset" in node.__dict__
@@ -65,7 +65,7 @@ def test_update_discovery_config_sets_last_reset_for_date_device(
         }
     }
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     assert "last_reset" in node.__dict__
     assert isinstance(node.last_reset, date)
@@ -90,7 +90,7 @@ def test_update_discovery_config_invalid_last_reset_removes_cached(
     }
 
     caplog.clear()
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     # Cached value should be removed
     assert "last_reset" not in node.__dict__
@@ -118,7 +118,7 @@ def test_update_discovery_config_ignores_last_reset_without_valid_class(
     discovery = {CONF_CONFIG: {CONF_LAST_RESET: last_reset_str}}
 
     caplog.clear()
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     # Should not cache last_reset when neither device_class nor supported
     # state_class is present
@@ -370,7 +370,7 @@ def test_update_discovery_config_accepts_last_reset_with_total_state_class(
         CONF_CONFIG: {CONF_LAST_RESET: last_reset_str, CONF_STATE_CLASS: "total"}
     }
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     assert "last_reset" in node.__dict__
     assert isinstance(node.last_reset, datetime)
@@ -388,7 +388,7 @@ def test_update_discovery_config_updates_unit_and_state_class(
         CONF_CONFIG: {CONF_UNIT_OF_MEASUREMENT: "°C", CONF_STATE_CLASS: "measurement"}
     }
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     assert node._attr_native_unit_of_measurement == "°C"
     assert node._attr_unit_of_measurement is None
@@ -486,7 +486,7 @@ def test_update_discovery_config_overwrites_existing_last_reset(
 
     # Set device class so last_reset will be validated and cached
     node._attr_device_class = SensorDeviceClass.TIMESTAMP
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     assert "last_reset" in node.__dict__
     assert node.last_reset == datetime.fromisoformat("2023-01-02T03:04:05+00:00")

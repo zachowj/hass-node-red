@@ -287,7 +287,7 @@ def test_update_discovery_config_sets_attributes(hass: HomeAssistant) -> None:
             CONF_DEVICE_CLASS: "temp",
         }
     }
-    ent.update_discovery_config(cfg)
+    ent.update_discovery_config(cfg[CONF_CONFIG])
     assert ent._attr_name == "MyName"
     assert ent._attr_icon == "mdi:test"
     assert ent._attr_unit_of_measurement == "m"
@@ -305,7 +305,7 @@ def test_handle_config_update_writes_state(hass: HomeAssistant) -> None:
             CONF_OPTIONS: {"opt": 1},
         }
     }
-    ent.handle_config_update(cfg)
+    ent.handle_config_update(cfg[CONF_CONFIG])
     assert ent._attr_name == "NewName"
     assert ent._attr_icon == "mdi:new"
     assert getattr(ent, "_attr_options", None) == {"opt": 1}
@@ -703,7 +703,7 @@ def test_update_config_updates_fields(hass: HomeAssistant) -> None:
             CONF_OPTIONS: {"opt": True},
         }
     }
-    ent.update_config(cfg)
+    ent.update_config(cfg[CONF_CONFIG])
 
     assert ent._attr_name == "NewName"
     assert ent._attr_icon == "mdi:new"
@@ -726,7 +726,7 @@ def test_update_config_ignores_empty_values(hass: HomeAssistant) -> None:
             CONF_OPTIONS: {},  # empty dict is falsy and should not overwrite
         }
     }
-    ent.update_config(cfg)
+    ent.update_config(cfg[CONF_CONFIG])
 
     assert ent._attr_name == "KeepName"
     assert ent._attr_icon == "mdi:keep"

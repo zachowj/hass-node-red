@@ -52,7 +52,7 @@ def test_update_discovery_config_sets_icon_and_options(
         }
     }
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[select.CONF_CONFIG])
 
     assert node._attr_icon == "mdi:test-icon"
     assert node._attr_options == ["a", "b", "c"]
@@ -78,7 +78,7 @@ def test_update_discovery_config_without_options_or_icon(
     # Empty config
     discovery = {select.CONF_CONFIG: {}}
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[select.CONF_CONFIG])
 
     # Without an icon, Home Assistant picks it
     assert node._attr_icon is None

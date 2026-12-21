@@ -6,7 +6,7 @@ import pytest
 import voluptuous as vol
 
 from custom_components.nodered import text
-from custom_components.nodered.const import CONF_CONFIG, HA_MAX_STATE_LENGTH
+from custom_components.nodered.const import HA_MAX_STATE_LENGTH
 from custom_components.nodered.text import NodeRedText
 from homeassistant.components.text import TextExtraStoredData, TextMode
 from homeassistant.const import CONF_ICON, CONF_ID
@@ -106,7 +106,7 @@ def test_update_discovery_config_applies_defaults(
         "config": {},  # empty inner config to trigger defaults
     }
     node: NodeRedText = NodeRedText(hass, config, fake_connection)
-    node.update_discovery_config({CONF_CONFIG: {}})
+    node.update_discovery_config({})
 
     assert node._attr_icon is None
     assert node._attr_native_min == text.DEFAULT_MIN_LENGTH
@@ -134,7 +134,7 @@ def test_update_discovery_config_applies_custom_values(
         },
     }
     node: NodeRedText = NodeRedText(hass, custom_cfg, fake_connection)
-    node.update_discovery_config({CONF_CONFIG: custom_cfg["config"]})
+    node.update_discovery_config(custom_cfg["config"])
 
     assert node._attr_icon == "mdi:test-icon"
     assert node._attr_native_min == CUSTOM_NATIVE_MIN
@@ -198,6 +198,6 @@ def test_update_discovery_config_clamps_to_ha_max_length(
         "config": {text.CONF_MAX_LENGTH: 300},
     }
     node: NodeRedText = NodeRedText(hass, custom_cfg, fake_connection)
-    node.update_discovery_config({CONF_CONFIG: custom_cfg["config"]})
+    node.update_discovery_config(custom_cfg["config"])
 
     assert node._attr_native_max == HA_MAX_STATE_LENGTH

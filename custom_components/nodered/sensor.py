@@ -14,7 +14,7 @@ from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCate
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_LAST_RESET, CONF_SENSOR, CONF_STATE_CLASS
+from .const import CONF_LAST_RESET, CONF_SENSOR, CONF_STATE_CLASS
 from .data import NodeRedConfigEntry
 from .entity import NodeRedEntity, async_setup_discovery
 from .utils import contrib_supports_presence_available
@@ -140,10 +140,10 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         if CONF_STATE in msg:
             self._attr_native_value = self.convert_state(msg.get(CONF_STATE))
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
+    def update_discovery_config(self, settings: dict[str, Any]) -> None:
         """Update entity config."""
-        super().update_discovery_config(msg)
-        config = msg[CONF_CONFIG]
+        super().update_discovery_config(settings)
+        config = settings
         self._attr_native_unit_of_measurement = config.get(CONF_UNIT_OF_MEASUREMENT)
         self._attr_unit_of_measurement = None
         self._attr_state_class = config.get(CONF_STATE_CLASS)

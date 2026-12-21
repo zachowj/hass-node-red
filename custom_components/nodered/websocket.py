@@ -68,6 +68,7 @@ from .const import (
 from .data import async_require_data
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
+from .message import split_message
 from .sentence import websocket_sentence, websocket_sentence_response
 from .server import async_log_server_reconnected, async_track_server
 from .subscriptions import async_subscribe
@@ -223,8 +224,9 @@ def websocket_entity(
     """Sensor command."""
     if not contrib_supports_presence_available(hass, connection):
         apply_legacy_availability(msg)
+    _, values = split_message(msg)
     _async_handle_update(
-        hass, connection, msg, lambda entity: entity.handle_entity_update(msg)
+        hass, connection, msg, lambda entity: entity.handle_entity_update(values)
     )
 
 
@@ -241,8 +243,9 @@ def websocket_config_update(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
+    settings, _ = split_message(msg)
     _async_handle_update(
-        hass, connection, msg, lambda entity: entity.handle_config_update(msg)
+        hass, connection, msg, lambda entity: entity.handle_config_update(settings)
     )
 
 
