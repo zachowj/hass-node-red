@@ -7,4 +7,4 @@ hassil
 gazetteer-matcher==1.1.0
 home-assistant-intents==2026.12.1
 # The bluetooth fixture patches habluetooth; match the bluetooth manifest.json too
-habluetooth==7.2.1
+habluetooth==7.3.0
