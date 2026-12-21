@@ -1,6 +1,7 @@
 name: Issue commands
 
-# /take or /assign-me: assign the commenter to an unassigned issue.
+# /take or /assign-me on the first line of a comment: assign the commenter to an
+# unassigned issue and remove its needs-triage and ready-for-* labels.
 # /sub #12 #15: add sub-issues to the issue. Limited to the repository owner and
 # the usernames in the SUB_ISSUE_USERS repository variable, a JSON array such as
 # ["alice", "bob"] (Settings > Secrets and variables > Actions > Variables).
@@ -16,19 +17,55 @@ permissions:
 
 jobs:
   take:
+    # Only a cheap pre-filter: the script matches the command itself.
     if: >-
       !github.event.issue.pull_request &&
-      !github.event.issue.assignee &&
-      contains(fromJSON('["/take", "/assign-me"]'), github.event.comment.body)
+      (contains(github.event.comment.body, '/take') ||
+      contains(github.event.comment.body, '/assign-me'))
     runs-on: ubuntu-latest
     steps:
       - name: Assign the commenter
-        run: gh issue edit "$NUMBER" --repo "$REPO" --add-assignee "$USER_LOGIN"
+        shell: bash
+        run: |
+          body=${BODY#"${BODY%%[![:space:]]*}"}
+          line=${body%%$'\n'*}
+          line=${line%"${line##*[![:space:]]}"}
+          [[ ${line,,} =~ ^/(take|assign-me)$ ]] || exit 0
+
+          assignees() {
+            gh issue view "$NUMBER" --repo "$REPO" --json assignees --jq '.assignees[].login'
+          }
+
+          # Read the issue again: the event's copy can be out of date.
+          current=$(assignees)
+          if [[ -n $current ]]; then
+            grep -qxF "$USER_LOGIN" <<<"$current" ||
+              gh issue comment "$NUMBER" --repo "$REPO" \
+                --body "@$USER_LOGIN this issue is already assigned."
+            exit 0
+          fi
+
+          gh issue edit "$NUMBER" --repo "$REPO" --add-assignee "$USER_LOGIN"
+          # GitHub can ignore an assignee without reporting an error.
+          current=$(assignees)
+          grep -qxF "$USER_LOGIN" <<<"$current" ||
+            { echo "::error::could not assign $USER_LOGIN"; exit 1; }
+
+          # Only the labels the issue has: a calling repository may lack some.
+          labels=$(gh issue view "$NUMBER" --repo "$REPO" --json labels --jq \
+            '[.labels[].name | select(. == "needs-triage" or . == "ready-for-agent" or . == "ready-for-human")] | join(",")')
+          if [[ -n $labels ]]; then
+            gh issue edit "$NUMBER" --repo "$REPO" --remove-label "$labels"
+          fi
+
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=+1 --silent
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           USER_LOGIN: ${{ github.event.comment.user.login }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          BODY: ${{ github.event.comment.body }}
 
   sub-issue:
     if: >-

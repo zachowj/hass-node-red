@@ -18,3 +18,4 @@ How these labels get applied and removed:
 
 - `needs-triage` is applied by the `labels:` key in the issue templates (`.github/ISSUE_TEMPLATE/`). Issues created with `gh` or the API skip the templates.
 - `needs-info` is removed by `.github/workflows/remove-needs-info.yml` when the issue author comments.
+- `needs-triage`, `ready-for-agent` and `ready-for-human` are removed by `.github/workflows/issue-commands.yml` when `/take` or `/assign-me` assigns the commenter.
