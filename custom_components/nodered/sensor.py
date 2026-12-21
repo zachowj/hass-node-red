@@ -108,7 +108,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
                 except (OverflowError, OSError, ValueError) as err:
                     raise self._invalid_date(state) from err
                 else:
-                    if self.device_class is SensorDeviceClass.DATE:
+                    if self.device_class == SensorDeviceClass.DATE:
                         return parsed.date()
                     return parsed
 
@@ -120,7 +120,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
             except (ValueError, TypeError) as err:
                 raise self._invalid_date(state) from err
             else:
-                if self.device_class is SensorDeviceClass.DATE:
+                if self.device_class == SensorDeviceClass.DATE:
                     return parsed.date()
                 return parsed
 
