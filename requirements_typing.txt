@@ -1,4 +1,4 @@
-homeassistant==2026.12.2
+homeassistant==2026.12.3
 hassil
 mypy==2.5.0
 types-python-dateutil==2.9.0.20261218

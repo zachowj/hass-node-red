@@ -1,4 +1,4 @@
-pytest-homeassistant==2026.12.2
+pytest-homeassistant==2026.12.3
 pytest-cov
 pytest-timeout
 hassil
