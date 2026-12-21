@@ -344,6 +344,46 @@ async def test_failed_unload_keeps_subscriptions(
     assert await _webhook_events(hass, hass_client_no_auth, client) == [webhook_id]
 
 
+async def test_unload_ends_every_subscription_when_one_fails(  # noqa: PLR0917
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_client_no_auth: ClientSessionGenerator,
+    triggers: FakeDeviceTriggers,
+    config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = await hass_ws_client(hass)
+    removed: list[str] = []
+
+    def initialize_with_failing_removal(node_id: str) -> Callable[..., Any]:
+        async def initialize(*args: Any) -> Callable[[], None]:
+            await triggers.initialize(*args)
+
+            def remove() -> None:
+                removed.append(node_id)
+                raise RuntimeError("boom")
+
+            return remove
+
+        return initialize
+
+    # Both fail, so whichever ends first, the other must still be ended
+    for node_id in ("button-1", "button-2"):
+        with patch.object(
+            websocket.trigger,
+            "async_initialize_triggers",
+            initialize_with_failing_removal(node_id),
+        ):
+            await _send(client, {**DEVICE_TRIGGER, "node_id": node_id})
+    await _send(client, WEBHOOK)
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    assert sorted(removed) == ["button-1", "button-2"]
+    assert caplog.text.count("Error closing a subscription") == 2
+    assert await _webhook_events(hass, hass_client_no_auth, client) == []
+
+
 async def _is_available(hass: HomeAssistant) -> bool:
     await hass.async_block_till_done()
     state = hass.states.get("button.button")

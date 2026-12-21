@@ -29,7 +29,7 @@ from custom_components.nodered.discovery import (
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.helpers import FakeConnection, add_entry_with_data
 
 SENSOR_MSG = {CONF_COMPONENT: CONF_SENSOR, CONF_SERVER_ID: "srv", CONF_NODE_ID: "node"}
@@ -691,3 +691,141 @@ async def test_update_config_empty_number_settings_are_ignored(
         key: state.attributes.get(key)
         for key in ("min", "max", "step", "mode", "unit_of_measurement")
     } == {"min": -5, "max": 5, "step": 2, "mode": "box", "unit_of_measurement": "%"}
+
+
+async def _send_sensor_discovery(
+    hass: HomeAssistant,
+    client: MockHAClientWebSocket,
+    node_id: str = "n1",
+    **fields: Any,
+) -> None:
+    """Discover a sensor over the websocket, and check it worked."""
+    await client.send_json_auto_id(
+        {
+            "type": "nodered/discovery",
+            "component": "sensor",
+            "server_id": "s1",
+            "node_id": node_id,
+            "state": "on",
+            "config": {"name": "Temp"},
+            **fields,
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+
+def _sensor_device(hass: HomeAssistant) -> dr.DeviceEntry | None:
+    """Return the device the sensor of node n1 is on, if any."""
+    entity_registry = er.async_get(hass)
+    entity_id = entity_registry.async_get_entity_id("sensor", DOMAIN, "nodered-s1-n1")
+    assert entity_id is not None
+    entry = entity_registry.async_get(entity_id)
+    assert entry is not None
+    if entry.device_id is None:
+        return None
+    return dr.async_get(hass).async_get(entry.device_id)
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_rediscovery_updates_the_device(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A redeploy with a renamed or changed device updates it in place."""
+    client = await hass_ws_client(hass)
+    await _send_sensor_discovery(
+        hass,
+        client,
+        device_info={
+            "id": "d1",
+            "name": "Kitchen",
+            "manufacturer": "Acme",
+            "model": "M1",
+            "hw_version": "h1",
+            "sw_version": "1.0",
+        },
+    )
+    device = _sensor_device(hass)
+    assert device is not None
+
+    await _send_sensor_discovery(
+        hass,
+        client,
+        device_info={"id": "d1", "name": "Pantry", "model": "M2", "sw_version": "2.0"},
+    )
+
+    updated = _sensor_device(hass)
+    assert updated is not None
+    assert updated.id == device.id
+    # Fields Node-RED no longer sends are cleared
+    assert (
+        updated.name,
+        updated.manufacturer,
+        updated.model,
+        updated.hw_version,
+        updated.sw_version,
+    ) == ("Pantry", None, "M2", None, "2.0")
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_rediscovery_moves_the_entity_to_another_device(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A redeploy with another device's ID moves the entity to that device."""
+    client = await hass_ws_client(hass)
+    await _send_sensor_discovery(
+        hass, client, device_info={"id": "d1", "name": "Kitchen"}
+    )
+
+    await _send_sensor_discovery(
+        hass, client, device_info={"id": "d2", "name": "Pantry"}
+    )
+
+    device = _sensor_device(hass)
+    assert device is not None
+    assert device.identifiers == {(DOMAIN, "d2")}
+    assert device.name == "Pantry"
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_rediscovery_without_device_info_takes_the_entity_off_its_device(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A redeploy without device info leaves the entity on no device."""
+    client = await hass_ws_client(hass)
+    await _send_sensor_discovery(
+        hass, client, device_info={"id": "d1", "name": "Kitchen"}
+    )
+    assert _sensor_device(hass) is not None
+
+    await _send_sensor_discovery(hass, client)
+
+    assert _sensor_device(hass) is None
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_failed_rediscovery_does_not_stop_other_updates(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An entity that fails to update is logged, and the next one still updates."""
+    client = await hass_ws_client(hass)
+    await _send_sensor_discovery(hass, client, "n1", config={"name": "One"})
+    await _send_sensor_discovery(hass, client, "n2", config={"name": "Two"})
+    failing = async_get_entity(hass, "s1", "n1")
+    assert failing is not None
+
+    with patch.object(
+        failing, "handle_discovery_update", side_effect=RuntimeError("boom")
+    ):
+        await _send_sensor_discovery(hass, client, "n1", config={"name": "New one"})
+        await _send_sensor_discovery(hass, client, "n2", config={"name": "New two"})
+
+    assert "Error updating sensor.one" in caplog.text
+    one = hass.states.get("sensor.one")
+    two = hass.states.get("sensor.two")
+    assert one is not None
+    assert two is not None
+    assert one.attributes["friendly_name"] == "One"
+    assert two.attributes["friendly_name"] == "New two"
