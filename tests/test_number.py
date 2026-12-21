@@ -1,176 +1,151 @@
-"""Tests for Node-RED number entity."""
+"""Tests for Node-RED number settings, through the websocket API."""
 
-from custom_components.nodered import number
-from custom_components.nodered.const import CONF_CONFIG, CONF_NUMBER
-from custom_components.nodered.entity import NodeRedBidirectionalEntity
-from custom_components.nodered.number import NodeRedNumber
-from homeassistant.const import CONF_ICON, CONF_ID
+from typing import Any
+
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
+
 from homeassistant.core import HomeAssistant
-from tests.helpers import FakeConnection, add_entry_with_data
 
-# Constants for test values
-MIN_VALUE = 10
-MAX_VALUE = 200
-STEP_VALUE = 5
-PARTIAL_STEP_VALUE = 10
-EMPTY_MIN_VALUE = 5
-EMPTY_MAX_VALUE = 50
-EMPTY_STEP_VALUE = 2
-DISCOVERY_MIN_VALUE = 20
-DISCOVERY_MAX_VALUE = 300
-DISCOVERY_STEP_VALUE = 15
+ENTITY_ID = "number.nodered_n1"
+NODE = {"server_id": "s1", "node_id": "n1"}
+DISCOVERY = {"type": "nodered/discovery", "component": "number"}
+UPDATE_CONFIG = {"type": "nodered/entity/update_config"}
+
+SETTINGS = {
+    "min_value": 20,
+    "max_value": 300,
+    "step_value": 15,
+    "mode": "slider",
+    "unit_of_measurement": "mph",
+    "icon": "mdi:test-icon",
+}
+APPLIED = {
+    "min": 20,
+    "max": 300,
+    "step": 15,
+    "mode": "slider",
+    "unit_of_measurement": "mph",
+    "icon": "mdi:test-icon",
+}
+DEFAULTS = {
+    "min": 0.0,
+    "max": 100.0,
+    "step": 1.0,
+    "mode": "auto",
+    "unit_of_measurement": None,
+    "icon": None,
+}
 
 
-def test_update_config_sets_number_specific_attributes(
-    hass: HomeAssistant, fake_connection: FakeConnection
+@pytest.fixture(name="client")
+async def client_fixture(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+) -> MockHAClientWebSocket:
+    """Return a websocket client for the set-up integration."""
+    _ = config_entry
+    return await hass_ws_client(hass)
+
+
+async def _send(
+    hass: HomeAssistant, client: MockHAClientWebSocket, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Send a message for the node and return its reply."""
+    await client.send_json(msg | NODE)
+    # Input entities also send events
+    while (reply := await client.receive_json())["type"] != "result":
+        pass
+    await hass.async_block_till_done()
+    return reply
+
+
+def _settings(hass: HomeAssistant) -> dict[str, Any]:
+    """Return the number's settings as Home Assistant shows them."""
+    state = hass.states.get(ENTITY_ID)
+    assert state is not None
+    return {key: state.attributes.get(key) for key in DEFAULTS}
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        pytest.param(UPDATE_CONFIG, id="update_config"),
+        pytest.param(DISCOVERY, id="rediscovery"),
+    ],
+)
+async def test_settings_are_applied(
+    hass: HomeAssistant, client: MockHAClientWebSocket, msg: dict[str, Any]
 ) -> None:
-    """update_config sets number-specific attributes from a config message."""
-    add_entry_with_data(hass)
-    config = {
-        CONF_ID: "id-1",
-        "server_id": "s1",
-        "node_id": "n1",
-        CONF_CONFIG: {},
-    }
-    node = NodeRedNumber(hass, config, fake_connection)
+    """Settings sent after creation are applied."""
+    await _send(hass, client, {"id": 1, **DISCOVERY})
+    assert _settings(hass) == DEFAULTS
 
-    # Set initial values to verify they change
-    node._attr_native_min_value = 0
-    node._attr_native_max_value = 100
-    node._attr_native_step = 1
-    node._attr_mode = number.NumberMode.AUTO
-    node._attr_native_unit_of_measurement = None
+    assert (await _send(hass, client, {"id": 2, "config": SETTINGS, **msg}))["success"]
 
-    # Config update message
-    msg = {
-        CONF_CONFIG: {
-            number.CONF_MIN_VALUE: MIN_VALUE,
-            number.CONF_MAX_VALUE: MAX_VALUE,
-            number.CONF_STEP_VALUE: STEP_VALUE,
-            number.CONF_MODE: number.NumberMode.SLIDER,
-            number.CONF_UNIT_OF_MEASUREMENT: "°C",
-        }
-    }
-
-    node.update_config(msg)
-
-    assert node._attr_native_min_value == MIN_VALUE
-    assert node._attr_native_max_value == MAX_VALUE
-    assert node._attr_native_step == STEP_VALUE
-    assert node._attr_mode == number.NumberMode.SLIDER
-    assert node._attr_native_unit_of_measurement == "°C"
+    assert _settings(hass) == APPLIED
 
 
-def test_update_config_handles_partial_config(
-    hass: HomeAssistant, fake_connection: FakeConnection
+async def test_settings_are_applied_at_creation(
+    hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
-    """update_config should handle partial config updates gracefully."""
-    add_entry_with_data(hass)
-    config = {
-        CONF_ID: "id-2",
-        "server_id": "s1",
-        "node_id": "n2",
-        CONF_CONFIG: {},
-    }
-    node = NodeRedNumber(hass, config, fake_connection)
+    """Settings sent with the first discovery are applied."""
+    await _send(hass, client, {"id": 1, "config": SETTINGS, **DISCOVERY})
 
-    # Set initial values to verify only specified attributes change
-    init_min_value = 0
-    init_max_value = 100
-    node._attr_native_min_value = init_min_value
-    node._attr_native_max_value = init_max_value
-    node._attr_native_step = 1
-    node._attr_mode = number.NumberMode.AUTO
-    node._attr_native_unit_of_measurement = None
-
-    # Partial config update message (only step_value)
-    msg = {
-        CONF_CONFIG: {
-            number.CONF_STEP_VALUE: PARTIAL_STEP_VALUE,
-        }
-    }
-
-    node.update_config(msg)
-
-    # Only step should change
-    assert node._attr_native_min_value == init_min_value
-    assert node._attr_native_max_value == init_max_value
-    assert node._attr_native_step == PARTIAL_STEP_VALUE
-    assert node._attr_mode == number.NumberMode.AUTO
-    assert node._attr_native_unit_of_measurement is None
+    assert _settings(hass) == APPLIED
 
 
-def test_update_config_handles_empty_config(
-    hass: HomeAssistant, fake_connection: FakeConnection
+@pytest.mark.parametrize(
+    ("msg", "expected"),
+    [
+        pytest.param(UPDATE_CONFIG, APPLIED | {"step": 10}, id="update_config"),
+        pytest.param(DISCOVERY, DEFAULTS | {"step": 10}, id="rediscovery"),
+    ],
+)
+async def test_omitted_settings(
+    hass: HomeAssistant,
+    client: MockHAClientWebSocket,
+    msg: dict[str, Any],
+    expected: dict[str, Any],
 ) -> None:
-    """update_config should handle empty config gracefully."""
-    add_entry_with_data(hass)
-    config = {
-        CONF_ID: "id-3",
-        "server_id": "s1",
-        "node_id": "n3",
-        CONF_CONFIG: {},
-    }
-    node = NodeRedNumber(hass, config, fake_connection)
+    """update_config keeps an omitted setting, re-discovery puts it back."""
+    await _send(hass, client, {"id": 1, "config": SETTINGS, **DISCOVERY})
 
-    # Set initial values to verify they don't change
-    node._attr_native_min_value = EMPTY_MIN_VALUE
-    node._attr_native_max_value = EMPTY_MAX_VALUE
-    node._attr_native_step = EMPTY_STEP_VALUE
-    node._attr_mode = number.NumberMode.BOX
-    node._attr_native_unit_of_measurement = "km"
+    await _send(hass, client, {"id": 2, "config": {"step_value": 10}, **msg})
 
-    # Empty config
-    msg = {CONF_CONFIG: {}}
-
-    node.update_config(msg)
-
-    # Values should remain unchanged
-    assert node._attr_native_min_value == EMPTY_MIN_VALUE
-    assert node._attr_native_max_value == EMPTY_MAX_VALUE
-    assert node._attr_native_step == EMPTY_STEP_VALUE
-    assert node._attr_mode == number.NumberMode.BOX
-    assert node._attr_native_unit_of_measurement == "km"
+    assert _settings(hass) == expected
 
 
-def test_update_discovery_config_sets_number_attributes(
-    hass: HomeAssistant, fake_connection: FakeConnection
+async def test_update_config_zero_is_a_limit(
+    hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
-    """update_discovery_config sets number-specific attributes from discovery config."""
-    add_entry_with_data(hass)
-    config = {
-        CONF_ID: "id-4",
-        "server_id": "s4",
-        "node_id": "n4",
-        CONF_CONFIG: {},
-    }
-    node = NodeRedNumber(hass, config, fake_connection)
+    """0 is a setting, not an empty field."""
+    await _send(hass, client, {"id": 1, "config": SETTINGS, "state": 50, **DISCOVERY})
 
-    discovery = {
-        CONF_CONFIG: {
-            CONF_ICON: "mdi:test-icon",
-            number.CONF_MIN_VALUE: DISCOVERY_MIN_VALUE,
-            number.CONF_MAX_VALUE: DISCOVERY_MAX_VALUE,
-            number.CONF_STEP_VALUE: DISCOVERY_STEP_VALUE,
-            number.CONF_MODE: number.NumberMode.SLIDER,
-            number.CONF_UNIT_OF_MEASUREMENT: "mph",
-        }
-    }
+    await _send(
+        hass,
+        client,
+        {"id": 2, "config": {"min_value": 0, "max_value": 0}, **UPDATE_CONFIG},
+    )
 
-    # Set _config to match the discovery config
-    node._config = discovery[CONF_CONFIG]
-    node.update_discovery_config(discovery)
-
-    assert node._attr_icon == "mdi:test-icon"
-    assert node._attr_native_min_value == DISCOVERY_MIN_VALUE
-    assert node._attr_native_max_value == DISCOVERY_MAX_VALUE
-    assert node._attr_native_step == DISCOVERY_STEP_VALUE
-    assert node._attr_mode == number.NumberMode.SLIDER
-    assert node._attr_native_unit_of_measurement == "mph"
+    assert _settings(hass) == APPLIED | {"min": 0, "max": 0}
+    state = hass.states.get(ENTITY_ID)
+    assert state is not None
+    assert state.state == "0"
 
 
-def test_class_attributes() -> None:
-    """Test that the class has correct constant attributes."""
-    # These are defined directly on the class
-    assert issubclass(NodeRedNumber, NodeRedBidirectionalEntity)
-    assert NodeRedNumber.component == CONF_NUMBER
+async def test_failed_update_config_leaves_settings_as_they_were(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """A change that fails part way is undone."""
+    await _send(hass, client, {"id": 1, "config": SETTINGS, "state": 50, **DISCOVERY})
+    changes = {"icon": "mdi:other", "max_value": 500, "min_value": "low"}
+
+    reply = await _send(hass, client, {"id": 2, "config": changes, **UPDATE_CONFIG})
+    assert not reply["success"]
+    # Writes the state again
+    await _send(hass, client, {"id": 3, "type": "nodered/entity", "available": True})
+
+    assert _settings(hass) == APPLIED

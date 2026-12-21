@@ -75,9 +75,9 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
             )
         super().validate_state()
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
+    def update_discovery_config(self, settings: dict[str, Any]) -> None:
         """Update the entity config."""
-        super().update_discovery_config(msg)
+        super().update_discovery_config(settings)
 
-        if msg[CONF_CONFIG].get(CONF_OPTIONS) is not None:
-            self._attr_options = msg[CONF_CONFIG].get(CONF_OPTIONS)
+        if settings.get(CONF_OPTIONS) is not None:
+            self._attr_options = settings[CONF_OPTIONS]
