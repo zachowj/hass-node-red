@@ -65,7 +65,7 @@ Follow any steps in the on-screen prompts.
 <!-- ha-marketplace:exclude-end -->
 
 [buymecoffee]: https://www.buymeacoffee.com/zachowj
-[buymecoffeebadge]: https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png
+[buymecoffeebadge]: https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black
 [license-shield]: https://img.shields.io/github/license/zachowj/hass-node-red.svg?style=for-the-badge
 [hacs]: https://github.com/zachowj/hass-node-red
 [hacsbadge]: https://img.shields.io/badge/Marketplace-Default-orange.svg?style=for-the-badge
