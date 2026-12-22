@@ -10,7 +10,7 @@ Create and control Home Assistant entities, webhooks, Assist sentences and devic
 
 ## Documentation
 
-See the [integration documentation](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/guide/custom_integration/) for entities, exposed nodes, troubleshooting and manual installation.
+See the [integration documentation](https://zachowj.github.io/node-red-contrib-home-assistant-websocket/custom-integration/) for entities, exposed nodes, troubleshooting and manual installation.
 
 ## Minimum Requirements
 

@@ -53,7 +53,7 @@ Go to **Settings** > **Devices & services** > **Node-RED Companion**, open the t
 
 The file lists the versions in use, the connected Node-RED servers, and the entities with their configuration. Entities that are disabled or not currently registered by Node-RED are listed with only their IDs and what disabled them. The file leaves out state and attribute values, entity pictures and webhook IDs. It does include names and other configuration, so read it before you share it.
 
-For the Node-RED side, see [diagnostics for the Node-RED nodes](/guide/diagnostics.md).
+For the Node-RED side, see [diagnostics for the Node-RED nodes](/help/diagnostics.md).
 
 ### Debug logging
 
