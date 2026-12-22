@@ -192,6 +192,9 @@ def test_convert_state_valid_timestamp_and_date(hass: HomeAssistant) -> None:
     assert isinstance(d, date)
     assert d == date(2021, 2, 3)
 
+    # Numeric timestamp on a date sensor gives a date
+    assert node.convert_state(sec_ts) == date(2021, 2, 3)
+
 
 def test_validate_and_cache_last_reset_direct(hass: HomeAssistant) -> None:
     """Directly calling the private validator should parse/cache and invalidate."""
