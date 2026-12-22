@@ -30,23 +30,23 @@ Home Assistant 2026.11 and newer has the Marketplace built in. On 2026.10 and ol
 <details>
 <summary>Manual instructions</summary>
 
-  1. Go to "Settings" > "Marketplace", or to HACS on older versions.
-  2. Search for "Node-RED Companion".
-  3. Click on the result.
-  
+1. Go to "Settings" > "Marketplace", or to HACS on older versions.
+2. Search for "Node-RED Companion".
+3. Click on the result.
+
 </details>
 
 ### Install the integration
 
 With the Marketplace:
 
-  1. Click "Install", then "Install" again to confirm.
+1. Click "Install", then "Install" again to confirm.
 
 With HACS:
 
-  1. Click the blue "Download" button on the bottom right.
-  2. Click "Download" in the version selection popup to download the latest version.
-  3. Restart Home Assistant. There will be a clickable repair item for this in "Settings".
+1. Click the blue "Download" button on the bottom right.
+2. Click "Download" in the version selection popup to download the latest version.
+3. Restart Home Assistant. There will be a clickable repair item for this in "Settings".
 
 ### Install the device
 
@@ -74,4 +74,4 @@ Follow any steps in the on-screen prompts.
 [buildstatus-shield]: https://img.shields.io/github/actions/workflow/status/zachowj/hass-node-red/push.yml?branch=main&style=for-the-badge
 [buildstatus-link]: https://github.com/zachowj/hass-node-red/actions
 [codecov-shield]: https://img.shields.io/codecov/c/github/zachowj/hass-node-red/main?style=for-the-badge
-[codecov-link]: https://codecov.io/gh/zachowj/hass-node-red
+[codecov-link]: https://codecov.io/gh/zachowj/hass-node-red/tree/main
