@@ -1,0 +1,18 @@
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 0.5%
+    patch:
+      default:
+        target: auto
+      required:
+        target: 100%
+        threshold: 0%
+        paths:
+          - custom_components/nodered/config_flow.py
+          - custom_components/nodered/diagnostics.py
+comment:
+  layout: "condensed_header, diff, files"
+  hide_project_coverage: false
