@@ -1,6 +1,6 @@
 # Node-RED Companion Integration
 
-[![hacs][hacsbadge]][hacs] [![releasebadge]][release] [![Build Status][buildstatus-shield]][buildstatus-link] [![License][license-shield]](LICENSE.md)
+[![hacs][hacsbadge]][hacs] [![releasebadge]][release] [![Build Status][buildstatus-shield]][buildstatus-link] [![Coverage][codecov-shield]][codecov-link] [![License][license-shield]](LICENSE.md)
 
 [![BuyMeCoffee][buymecoffeebadge]][buymecoffee]
 
@@ -73,3 +73,5 @@ Follow any steps in the on-screen prompts.
 [releasebadge]: https://img.shields.io/github/v/release/zachowj/hass-node-red?style=for-the-badge
 [buildstatus-shield]: https://img.shields.io/github/actions/workflow/status/zachowj/hass-node-red/push.yml?branch=main&style=for-the-badge
 [buildstatus-link]: https://github.com/zachowj/hass-node-red/actions
+[codecov-shield]: https://img.shields.io/codecov/c/github/zachowj/hass-node-red/main?style=for-the-badge
+[codecov-link]: https://codecov.io/gh/zachowj/hass-node-red
