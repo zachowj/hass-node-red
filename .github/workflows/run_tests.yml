@@ -60,6 +60,8 @@ jobs:
             --cov custom_components.nodered \
             --cov-branch \
             --cov-report=xml \
+            --junitxml=junit.xml \
+            -o junit_family=xunit2 \
             -o console_output_style=count \
             -p no:sugar \
             tests
@@ -69,4 +71,11 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
+          fail_ci_if_error: false
+      - name: Upload test results to Codecov
+        if: ${{ !cancelled() && matrix.name == 'ha-latest' }}
+        uses: codecov/test-results-action@v1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: junit.xml
           fail_ci_if_error: false
