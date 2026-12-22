@@ -74,4 +74,4 @@ Follow any steps in the on-screen prompts.
 [buildstatus-shield]: https://img.shields.io/github/actions/workflow/status/zachowj/hass-node-red/push.yml?branch=main&style=for-the-badge
 [buildstatus-link]: https://github.com/zachowj/hass-node-red/actions
 [codecov-shield]: https://img.shields.io/codecov/c/github/zachowj/hass-node-red/main?style=for-the-badge
-[codecov-link]: https://codecov.io/gh/zachowj/hass-node-red/tree/main
+[codecov-link]: https://codecov.io/gh/zachowj/hass-node-red

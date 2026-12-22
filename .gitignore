@@ -19,3 +19,4 @@ config/**
 
 .venv*
 pyvenv.cfg
+junit.xml
