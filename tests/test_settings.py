@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
+from custom_components.nodered.entity import NodeRedEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -621,7 +623,10 @@ async def test_other_rediscovery_errors_are_only_logged(
     """Only a bad setting is answered with an error on re-discovery."""
     node = Node(hass, client, "sensor", {"state": 1})
     await node.discover({})
-    reply = await node.send(node.discovery({}) | {"device_info": {}})
+    with patch.object(
+        NodeRedEntity, "update_discovery_device_info", side_effect=RuntimeError
+    ):
+        reply = await node.send(node.discovery({}) | {"device_info": {"id": "d"}})
 
     assert reply["success"], reply
     assert "Error updating sensor.nodered_n1" in caplog.text
@@ -835,9 +840,13 @@ async def test_failed_device_info_leaves_the_entity(
 
     node.values = {"state": 9, "version": 5}
     node.events.clear()
-    reply = await node.send(
-        node.discovery({"name": "Changed", "max_value": 5}) | {"device_info": {}}
-    )
+    with patch.object(
+        NodeRedEntity, "update_discovery_device_info", side_effect=RuntimeError
+    ):
+        reply = await node.send(
+            node.discovery({"name": "Changed", "max_value": 5})
+            | {"device_info": DEVICE}
+        )
     # Writes the state, which would show anything left assigned
     await node.update_config({})
 
