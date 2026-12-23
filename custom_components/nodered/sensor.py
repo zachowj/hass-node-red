@@ -5,18 +5,22 @@ import logging
 from typing import Any
 
 from dateutil import parser
-from propcache.api import cached_property
 import voluptuous as vol
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_LAST_RESET, CONF_SENSOR, CONF_STATE_CLASS
+from .const import CONF_LAST_RESET, CONF_OPTIONS, CONF_SENSOR, CONF_STATE_CLASS
 from .data import NodeRedConfigEntry
-from .entity import NodeRedEntity, async_setup_discovery
+from .entity import NodeRedEntity, Setting, async_setup_discovery, known_class
+from .errors import InvalidSettingError
 from .utils import contrib_supports_presence_available
 
 # Read-only, and Node-RED pushes the state
@@ -35,13 +39,36 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSensor, async_add_entities)
 
 
+def _parse_last_reset(_entity: NodeRedEntity, last: str) -> datetime:
+    """Parse last_reset."""
+    try:
+        return parser.parse(last)
+    except (ValueError, TypeError, OverflowError) as err:
+        raise InvalidSettingError("invalid_last_reset", value=last) from err
+
+
 class NodeRedSensor(NodeRedEntity, SensorEntity):
     """Node-RED Sensor class."""
 
     component = CONF_SENSOR
+    device_classes = SensorDeviceClass
     update_attrs = (
         *NodeRedEntity.update_attrs,
         "_attr_native_value",
+    )
+    settings = (
+        *NodeRedEntity.settings,
+        Setting(
+            CONF_STATE_CLASS,
+            "_attr_state_class",
+            convert=lambda entity, value: known_class(
+                entity, CONF_STATE_CLASS, SensorStateClass, value
+            ),
+        ),
+        Setting(CONF_LAST_RESET, "_attr_last_reset", convert=_parse_last_reset),
+        Setting(CONF_OPTIONS, "_attr_options"),
+        # Replaces the common entry: a sensor converts from its native unit
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
     )
 
     def __init__(
@@ -52,24 +79,11 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
     ) -> None:
         """Initialize the sensor."""
         super().__init__(hass, config, connection)
-        self._attr_unit_of_measurement = None
-        # Only attempt conversion if a state was provided in discovery/config
-        if CONF_STATE in config:
-            self._attr_native_value = self.convert_state(config.get(CONF_STATE))
-        else:
-            self._attr_native_value = None
-            # No reading yet: unavailable once presence-available applies
-            if contrib_supports_presence_available(hass, connection):
-                self._attr_available = False
-        self._attr_native_unit_of_measurement = self._config.get(
-            CONF_UNIT_OF_MEASUREMENT
-        )
-        self._attr_state_class = self._config.get(CONF_STATE_CLASS)
-
-    @cached_property
-    def last_reset(self) -> datetime | None:
-        """Return the cached parsed last reset time for this sensor."""
-        return self.__dict__.get("last_reset")
+        # No reading yet: unavailable once presence-available applies
+        if CONF_STATE not in config and contrib_supports_presence_available(
+            hass, connection
+        ):
+            self._attr_available = False
 
     def convert_state(
         self, state: str | float | None
@@ -140,70 +154,43 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         if CONF_STATE in msg:
             self._attr_native_value = self.convert_state(msg.get(CONF_STATE))
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Update entity config."""
-        super().update_discovery_config(msg)
-        config = msg[CONF_CONFIG]
-        self._attr_native_unit_of_measurement = config.get(CONF_UNIT_OF_MEASUREMENT)
-        self._attr_unit_of_measurement = None
-        self._attr_state_class = config.get(CONF_STATE_CLASS)
-        # Validate and cache last_reset from discovery config to surface invalid
-        # values immediately and to ensure the cached property reflects updates.
-        last = config.get(CONF_LAST_RESET)
-        if last is not None:
-            # Only cache last_reset when it makes sense for the sensor. Home
-            # Assistant will raise if last_reset is present for sensors that do
-            # not have a supported state_class (for example, None). Accept
-            # last_reset when the sensor has a timestamp/date device class or
-            # when the state_class indicates a total counter ("total" or
-            # "total_increasing"). Otherwise ignore and warn.
-            allowed_state_classes = {"total", "total_increasing"}
-            if self.device_class in [
-                SensorDeviceClass.TIMESTAMP,
-                SensorDeviceClass.DATE,
-            ] or (self.state_class in allowed_state_classes):
-                self._validate_and_cache_last_reset(last)
-            else:
-                _LOGGER.warning(
-                    "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
-                    "ignoring last_reset",
-                    self._attr_name,
-                    self._node_id,
-                    self.state_class,
-                )
-                # Ensure no stale cached value remains
-                if "last_reset" in self.__dict__:
-                    del self.__dict__["last_reset"]
+    def _fit_value(self) -> bool:
+        """Show unknown if the reading doesn't fit the new settings.
 
-    def _validate_and_cache_last_reset(self, last: str) -> None:
-        """Validate a last_reset ISO string and cache the parsed value.
-
-        Keeps the same logging and cache-invalidation behaviour as before.
+        Node-RED is never sent value_change: a sensor's reading is only its own.
         """
         try:
-            parsed = parser.parse(last)
-        except (ValueError, TypeError):
-            _LOGGER.error(
-                "Invalid ISO date string (%s): %s requires last_reset to be "
-                "an iso date formatted string",
-                last,
-                self.entity_id,
+            self.validate_state()
+        except vol.Invalid as err:
+            _LOGGER.debug(
+                "Dropping the reading of %s until the next one: %s", self.entity_id, err
             )
-            # Remove any cached value so it will be recomputed on next access
-            if "last_reset" in self.__dict__:
-                del self.__dict__["last_reset"]
-        else:
-            if self.device_class is SensorDeviceClass.DATE:
-                self.__dict__["last_reset"] = parsed.date()
-            else:
-                self.__dict__["last_reset"] = parsed
+            self._attr_native_value = None
+        return False
+
+    def _drop_unsupported_settings(self) -> None:
+        """Clear a last_reset that the state_class doesn't allow."""
+        # Home Assistant raises when writing the state of any other sensor with one
+        if (
+            getattr(self, "_attr_last_reset", None) is not None
+            and self.state_class != SensorStateClass.TOTAL
+        ):
+            _LOGGER.warning(
+                "Sensor %s (node ID: %s) provided last_reset but state_class is %s; "
+                "ignoring last_reset",
+                self._attr_name,
+                self._node_id,
+                self.state_class,
+            )
+            self._attr_last_reset = None
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category to Home Assistant entity category."""
         if category == "config":
             _LOGGER.warning(
-                "Sensor %s has category 'config' which is not supported",
-                self._attr_name,
+                # The name isn't set while settings are being checked
+                "Sensor (node ID: %s) has category 'config' which is not supported",
+                self._node_id,
             )
         if category == "diagnostic":
             return EntityCategory.DIAGNOSTIC

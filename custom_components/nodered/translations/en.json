@@ -16,6 +16,24 @@
     "integration_not_loaded": {
       "message": "Node-RED integration is not loaded"
     },
+    "invalid_last_reset": {
+      "message": "Invalid last_reset: {value} is not an ISO date"
+    },
+    "invalid_pattern": {
+      "message": "Invalid pattern {pattern}: {error}"
+    },
+    "invalid_settings": {
+      "message": "Invalid settings: {error}"
+    },
+    "invalid_value": {
+      "message": "Invalid {setting}: {value}"
+    },
+    "min_above_max": {
+      "message": "{min_setting} ({min_value}) can't be above {max_setting} ({max_value})"
+    },
+    "no_options": {
+      "message": "A select needs at least one option"
+    },
     "platform_not_loaded": {
       "message": "Node-RED {platform} platform is not loaded"
     },

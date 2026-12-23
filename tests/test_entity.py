@@ -18,7 +18,6 @@ from custom_components.nodered.const import (
     CONF_DEVICE_INFO,
     CONF_NAME,
     CONF_NODE_ID,
-    CONF_OPTIONS,
     CONF_REMOVE,
     CONF_SERVER_ID,
     DOMAIN,
@@ -287,7 +286,7 @@ def test_update_discovery_config_sets_attributes(hass: HomeAssistant) -> None:
             CONF_DEVICE_CLASS: "temp",
         }
     }
-    ent.update_discovery_config(cfg)
+    ent.update_discovery_config(cfg[CONF_CONFIG])
     assert ent._attr_name == "MyName"
     assert ent._attr_icon == "mdi:test"
     assert ent._attr_unit_of_measurement == "m"
@@ -302,13 +301,11 @@ def test_handle_config_update_writes_state(hass: HomeAssistant) -> None:
         CONF_CONFIG: {
             CONF_NAME: "NewName",
             CONF_ICON: "mdi:new",
-            CONF_OPTIONS: {"opt": 1},
         }
     }
-    ent.handle_config_update(cfg)
+    ent.handle_config_update(cfg[CONF_CONFIG])
     assert ent._attr_name == "NewName"
     assert ent._attr_icon == "mdi:new"
-    assert getattr(ent, "_attr_options", None) == {"opt": 1}
 
 
 def test_update_discovery_device_info_raises_when_unique_id_missing(
@@ -667,70 +664,6 @@ async def test_removed_entity_is_rediscovered(
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.state == "on"
-
-
-def test_update_config_no_changes(hass: HomeAssistant) -> None:
-    """update_config should leave attributes unchanged when no config present."""
-    ent = DummyEntity(hass, {CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}})
-    # Seed attributes
-    ent._attr_name = "Original"
-    ent._attr_icon = "mdi:original"
-    ent._attr_entity_picture = "orig.png"
-    ent._attr_options = {"k": 1}
-
-    # Call with empty message and with a message missing CONF_CONFIG
-    ent.update_config({})
-    assert ent._attr_name == "Original"
-    assert ent._attr_icon == "mdi:original"
-    assert ent._attr_entity_picture == "orig.png"
-    assert ent._attr_options == {"k": 1}
-
-    ent.update_config({"other": "value"})
-    assert ent._attr_name == "Original"
-    assert ent._attr_icon == "mdi:original"
-    assert ent._attr_entity_picture == "orig.png"
-    assert ent._attr_options == {"k": 1}
-
-
-def test_update_config_updates_fields(hass: HomeAssistant) -> None:
-    """update_config should apply provided config updates."""
-    ent = DummyEntity(hass, {CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}})
-
-    cfg = {
-        CONF_CONFIG: {
-            CONF_NAME: "NewName",
-            CONF_ICON: "mdi:new",
-            CONF_OPTIONS: {"opt": True},
-        }
-    }
-    ent.update_config(cfg)
-
-    assert ent._attr_name == "NewName"
-    assert ent._attr_icon == "mdi:new"
-    assert getattr(ent, "_attr_options", None) == {"opt": True}
-
-
-def test_update_config_ignores_empty_values(hass: HomeAssistant) -> None:
-    """update_config should not overwrite attributes with falsy/empty values."""
-    ent = DummyEntity(hass, {CONF_SERVER_ID: "s", CONF_NODE_ID: "n", CONF_CONFIG: {}})
-    # Seed attributes with non-empty values
-    ent._attr_name = "KeepName"
-    ent._attr_icon = "mdi:keep"
-    ent._attr_entity_picture = "keep.png"
-    ent._attr_options = {"keep": 1}
-
-    cfg = {
-        CONF_CONFIG: {
-            CONF_NAME: "",
-            CONF_ICON: "",
-            CONF_OPTIONS: {},  # empty dict is falsy and should not overwrite
-        }
-    }
-    ent.update_config(cfg)
-
-    assert ent._attr_name == "KeepName"
-    assert ent._attr_icon == "mdi:keep"
-    assert ent._attr_options == {"keep": 1}
 
 
 async def _setup_ws_client(

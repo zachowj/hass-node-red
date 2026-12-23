@@ -5,7 +5,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.nodered import select
-from custom_components.nodered.const import DOMAIN
+from custom_components.nodered.const import CONF_CONFIG, DOMAIN
 from custom_components.nodered.entity import NodeRedBidirectionalEntity
 from custom_components.nodered.select import NodeRedSelect
 from homeassistant.const import CONF_ICON, CONF_ID
@@ -22,7 +22,7 @@ def test_update_entity_state_attributes_sets_current_option(
         CONF_ID: "id-1",
         "server_id": "s1",
         "node_id": "n1",
-        select.CONF_CONFIG: {select.CONF_OPTIONS: ["option-42"]},
+        CONF_CONFIG: {select.CONF_OPTIONS: ["option-42"]},
     }
     node = NodeRedSelect(hass, config, fake_connection)
 
@@ -41,49 +41,21 @@ def test_update_discovery_config_sets_icon_and_options(
         CONF_ID: "id-2",
         "server_id": "s1",
         "node_id": "n1",
-        select.CONF_CONFIG: {},
+        CONF_CONFIG: {select.CONF_OPTIONS: ["x"]},
     }
     node = NodeRedSelect(hass, config, fake_connection)
 
     discovery = {
-        select.CONF_CONFIG: {
+        CONF_CONFIG: {
             CONF_ICON: "mdi:test-icon",
             select.CONF_OPTIONS: ["a", "b", "c"],
         }
     }
 
-    node.update_discovery_config(discovery)
+    node.update_discovery_config(discovery[CONF_CONFIG])
 
     assert node._attr_icon == "mdi:test-icon"
     assert node._attr_options == ["a", "b", "c"]
-
-
-def test_update_discovery_config_without_options_or_icon(
-    hass: HomeAssistant, fake_connection: FakeConnection
-) -> None:
-    """update_discovery_config should handle missing icon and options gracefully."""
-    add_entry_with_data(hass)
-    config = {
-        CONF_ID: "id-3",
-        "server_id": "s1",
-        "node_id": "n1",
-        select.CONF_CONFIG: {},
-    }
-    node = NodeRedSelect(hass, config, fake_connection)
-
-    # Set initial values to verify they don't change
-    node._attr_icon = "mdi:initial-icon"
-    node._attr_options = ["initial", "options"]
-
-    # Empty config
-    discovery = {select.CONF_CONFIG: {}}
-
-    node.update_discovery_config(discovery)
-
-    # Without an icon, Home Assistant picks it
-    assert node._attr_icon is None
-    # Options should remain unchanged when not specified
-    assert node._attr_options == ["initial", "options"]
 
 
 def test_class_attributes() -> None:

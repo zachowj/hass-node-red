@@ -29,6 +29,7 @@ from .data import (
     async_get_data,
     async_require_data,
 )
+from .errors import InvalidSettingError
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -117,8 +118,8 @@ def async_discover(
 ) -> None:
     """Create or update the entity described by a discovery message.
 
-    Raises if a new entity can't be created, so the caller can reply with
-    the error.
+    Raises if a new entity can't be created or a setting is bad, so the caller
+    can reply with the error.
     """
     data = async_require_data(hass)
 
@@ -143,6 +144,8 @@ def async_discover(
             return
         try:
             entity.handle_discovery_update(msg, connection)
+        except InvalidSettingError:
+            raise
         except Exception:
             _LOGGER.exception("Error updating %s", entity.entity_id)
     else:

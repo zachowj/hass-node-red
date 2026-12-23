@@ -126,7 +126,7 @@ def test_update_and_config(
 
     # without an icon, Home Assistant picks it
     node._node_id = "n-1"
-    node.update_discovery_config({"config": {}})
+    node.update_discovery_config({})
     assert node._attr_icon is None
 
 
@@ -201,7 +201,7 @@ def test_update_discovery_config_sets_custom_icon(
     add_entry_with_data(hass)
     config = {"id": "s-6", "server_id": "s1", "node_id": "n1", "config": {}}
     node = NodeRedSwitch(hass, config, fake_connection)
-    node.update_discovery_config({"config": {CONF_ICON: "mdi:custom-switch"}})
+    node.update_discovery_config({CONF_ICON: "mdi:custom-switch"})
     assert node._attr_icon == "mdi:custom-switch"
 
 

@@ -2,7 +2,7 @@
 
 import logging
 
-from homeassistant.components.button import ButtonEntity
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import CONF_TYPE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -32,6 +32,7 @@ class NodeRedButton(NodeRedBidirectionalEntity, ButtonEntity):
     """Node-RED button class."""
 
     component = CONF_BUTTON
+    device_classes = ButtonDeviceClass
 
     async def async_press(self) -> None:
         """Handle the button press."""

@@ -28,6 +28,14 @@ There are several possible reasons, described under [set the entity ID before yo
 
 Home Assistant rejects a state that doesn't suit the entity, for example one longer than 255 characters, a select value that isn't one of the options, or an invalid date on a date sensor. The entity keeps its previous state, and the node in Node-RED reports the error.
 
+## A setting is rejected
+
+The node reports an `invalid_config` error that names the problem. Fix the setting in Node-RED and deploy again. Until then:
+
+- A new entity isn't created. A number, select, text, time, switch or button that already exists keeps its old settings and is unavailable.
+- A sensor or binary sensor keeps its old settings and state.
+- After an update config action, nothing changes.
+
 ## Assist sentences don't work
 
 The [Conversation](https://www.home-assistant.io/integrations/conversation/) integration must be loaded in Home Assistant.

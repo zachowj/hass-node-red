@@ -94,7 +94,7 @@ rules:
     comment: Entity names come from the Node-RED config.
   exception-translations:
     status: done
-    comment: Rejected states are `vol.Invalid`, which can't be translated; Node-RED relies on its `invalid_format` code.
+    comment: Rejected settings raise `InvalidSettingError`, answered with `invalid_config` and a translated message. Rejected states are `vol.Invalid`, which can't be translated; Node-RED relies on its `invalid_format` code.
   icon-translations:
     status: exempt
     comment: Icons come from the Node-RED config.
