@@ -14,10 +14,12 @@ Github is used to host code, to track issues and feature requests, as well as ac
 Pull requests are the best way to propose changes to the codebase.
 
 1. Fork the repo and create your branch from `main`.
-2. If you've changed something, update the documentation.
+2. If behaviour or options changed, update the documentation in `docs/`.
 3. Make sure your code lints (`scripts/lint`, which runs ruff).
 4. Test your contribution (`scripts/test`).
-5. Issue that pull request!
+5. Open the pull request and fill in the template. Delete the sections that don't apply.
+
+The pull request's title becomes its changelog entry, so it must be a [Conventional Commit](https://www.conventionalcommits.org), such as `fix(sensor): show only the date`. Add `!` before the colon for a breaking change. A check on the pull request fails if the title doesn't match, and runs again when you edit it.
 
 ## Issue commands
 
