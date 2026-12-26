@@ -1,14 +1,18 @@
 name: PR title
 
 # release-please builds the changelog and version from the PR title on a squash merge,
-# and from the commit messages on a rebase merge. This checks only the title. The types
-# match changelog-sections in release-please-config.json.
+# and from the commit messages on a rebase merge. A title that isn't a Conventional
+# Commit fails the check. Commit subjects only get a warning, as a squash merge doesn't
+# need them. The types match changelog-sections in release-please-config.json.
 
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
+  # Lets other repositories run this check.
+  workflow_call:
 
-permissions: {}
+permissions:
+  pull-requests: read
 
 concurrency:
   group: pr-title-${{ github.event.pull_request.number }}
@@ -18,15 +22,28 @@ jobs:
   pr-title:
     runs-on: ubuntu-latest
     steps:
-      - name: Check the title is a Conventional Commit
+      - name: Check the title and commits are Conventional Commits
         env:
           # Through env, not inlined in the script: the title is untrusted input
           TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           pattern='^(feat|feature|fix|perf|revert|docs|style|refactor|test|build|ci|chore)(\([^()]+\))?!?: [^ ]'
+
+          # Merge commits are left out: a rebase merge drops them
+          subjects=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | select(.parents | length < 2) | .sha[0:7] + " " + (.commit.message | split("\n")[0])') ||
+            echo "::warning::Couldn't list the commits, so their messages weren't checked."
+          while read -r sha subject; do
+            [[ -z $sha || $subject =~ $pattern ]] && continue
+            echo "::warning::Commit $sha is not a Conventional Commit: '${subject//%/%25}'. Reword it before a rebase merge, or squash."
+          done <<< "$subjects"
+
           if [[ $TITLE =~ $pattern ]]; then
             echo "Title OK"
           else
-            echo "::error::The PR title must be a Conventional Commit, such as 'fix(sensor): show only the date'. Edit the title and this check runs again. Types: feat, fix, perf, revert, docs, style, refactor, test, build, ci, chore."
+            echo "::error::The PR title must be a Conventional Commit, such as 'fix(scope): short description'. Edit the title and this check runs again. Types: feat, fix, perf, revert, docs, style, refactor, test, build, ci, chore."
             exit 1
           fi

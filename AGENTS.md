@@ -22,7 +22,7 @@ A uv-managed `.venv` (Python 3.14) is used; activate it or prefix with `.venv/bi
 
 CI also runs HACS and hassfest validation. Commits follow Conventional Commits; release-please bumps `manifest.json`'s `version`, which is the single source of truth (`version.py` reads it).
 
-When you open a pull request, write its body from `.github/PULL_REQUEST_TEMPLATE.md` (`gh pr create --body` skips it) and delete the sections that don't apply. Under Testing, list only what was actually run. The title and every commit message must be Conventional Commits, with `!` for a breaking change: a squash merge uses the title, a rebase merge the commits. CI checks only the title.
+When you open a pull request, write its body from `.github/PULL_REQUEST_TEMPLATE.md` (`gh pr create --body` skips it) and delete the sections that don't apply. Under Testing, list only what was actually run. The title and every commit message must be Conventional Commits, with `!` for a breaking change: a squash merge uses the title, a rebase merge the commits. CI fails on a bad title and only warns on a bad commit message.
 
 ## Architecture
 
