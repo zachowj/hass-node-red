@@ -20,5 +20,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/zachowj/hass-node-red/issues",
   "single_config_entry": true,
-  "version": "5.2.1"
+  "version": "6.0.0"
 }
