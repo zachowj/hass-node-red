@@ -16,6 +16,118 @@
 
 **Full Changelog**: https://github.com/zachowj/hass-node-red/compare/v1.1.2...v1.1.3
 
+## [6.0.0](https://github.com/zachowj/hass-node-red/compare/v5.2.1...v6.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* Home Assistant 2026.4.0 or newer is required.
+* The Sentence node's trigger id (msg.payload by default) is now the spoken text, not an object. Use msg.payload instead of msg.payload.text. For msg.payload.device_id, use the device id output. Other fields of the old object are no longer sent.
+* the minimum Home Assistant version is now 2025.12.0.
+
+### Features
+
+* add a diagnostics download ([#495](https://github.com/zachowj/hass-node-red/issues/495)) (@Swamp-Ig) ([a3e2802](https://github.com/zachowj/hass-node-red/commit/a3e280205d5c8b9e6d7d63d891b53d6f6c3df907))
+* let a null setting in update_config go back to its default ([#469](https://github.com/zachowj/hass-node-red/issues/469)) (@Swamp-Ig) ([0e4daea](https://github.com/zachowj/hass-node-red/commit/0e4daeac2713a8131a4df9194cbc953671f43235))
+* log when a Node-RED server is lost and reconnected ([#508](https://github.com/zachowj/hass-node-red/issues/508)) ([@zachowj](https://github.com/zachowj)) ([dae132b](https://github.com/zachowj/hass-node-red/commit/dae132b455c59a2967a67a4afc4746a8551951e5)), refs [#482](https://github.com/zachowj/hass-node-red/issues/482)
+* require Home Assistant 2025.12.0 or newer ([#488](https://github.com/zachowj/hass-node-red/issues/488)) ([@zachowj](https://github.com/zachowj)) ([120b6f6](https://github.com/zachowj/hass-node-red/commit/120b6f6819f8d5ed5517f38537a853ad36bb4772))
+* require Home Assistant 2026.4.0 or newer (@Swamp-Ig) ([91e7629](https://github.com/zachowj/hass-node-red/commit/91e76298c14ddaba3e3e873033b8edd3b9237350))
+* set has_entity_name without renaming entities (@Swamp-Ig) ([20bfaaf](https://github.com/zachowj/hass-node-red/commit/20bfaaf299754dc36c80085876bed2ddc4a2a3b2))
+* translate errors raised to the user ([#504](https://github.com/zachowj/hass-node-red/issues/504)) (@Swamp-Ig) ([a13e7ac](https://github.com/zachowj/hass-node-red/commit/a13e7ac74500bd98182f2101dfd7007793e427e1))
+
+
+### Bug Fixes
+
+* declare the webhook and websocket_api dependencies ([@zachowj](https://github.com/zachowj)) ([a436882](https://github.com/zachowj/hass-node-red/commit/a436882e9ac2ca21e9ef5e8e4548c153a2663340)), refs [#516](https://github.com/zachowj/hass-node-red/issues/516)
+* don't fail re-discovery when device_info has no id ([@pcbeingused33](https://github.com/pcbeingused33)) ([f27c20f](https://github.com/zachowj/hass-node-red/commit/f27c20f0acb7ceaa30fafbee2ded21cc646591f5))
+* end every Subscription on disconnect, unsubscribe and unload ([@zachowj](https://github.com/zachowj)) ([cdd2e15](https://github.com/zachowj/hass-node-red/commit/cdd2e15185640637d47c374547b5d6883237ff39))
+* give each dynamic sentence run its own response id ([@zachowj](https://github.com/zachowj)) ([22058ae](https://github.com/zachowj/hass-node-red/commit/22058ae58c9589cadceb540c51ecd79388b78807))
+* keep a switch's state on attributes-only updates and parse string states (@Swamp-Ig) ([6871b7f](https://github.com/zachowj/hass-node-red/commit/6871b7f3788415dcd01c14a20ad94fcd6071f4f9)), refs [#551](https://github.com/zachowj/hass-node-red/issues/551) [#552](https://github.com/zachowj/hass-node-red/issues/552)
+* log routine activity at debug instead of info (@Swamp-Ig) ([4395d8d](https://github.com/zachowj/hass-node-red/commit/4395d8d42abfcb6b2e6d68c43a0933ecabec02ea)), refs [#523](https://github.com/zachowj/hass-node-red/issues/523)
+* refuse new entities while the platforms unload ([#522](https://github.com/zachowj/hass-node-red/issues/522)) (@Swamp-Ig) ([22c7901](https://github.com/zachowj/hass-node-red/commit/22c7901685156fbfe6502472270206ef72410e79))
+* reject Subscriptions while the integration is unloaded ([@zachowj](https://github.com/zachowj)) ([e3e88cf](https://github.com/zachowj/hass-node-red/commit/e3e88cf828fae84c7eeef8f9daa7391fe1cd6fd6))
+* remove the startup banner (@Swamp-Ig) ([a46f6de](https://github.com/zachowj/hass-node-red/commit/a46f6de86bd8314f673212497a393ed3d2ef9f71))
+* send button presses from the event loop ([#510](https://github.com/zachowj/hass-node-red/issues/510)) ([@zachowj](https://github.com/zachowj)) ([a48e551](https://github.com/zachowj/hass-node-red/commit/a48e55189cc74bdfa0ba9454fc6933a615d0dbdb))
+* send the spoken text and device id from sentence triggers ([@zachowj](https://github.com/zachowj)) ([3a38e52](https://github.com/zachowj/hass-node-red/commit/3a38e52953f67610b5fa0c71c056fb87fbcdf526))
+* **sensor:** show only the date on a date sensor ([@zachowj](https://github.com/zachowj)) ([6344bd9](https://github.com/zachowj/hass-node-red/commit/6344bd9f7adee49889a3ad349b405ebc781c4ee1))
+* show number values in the displayed unit ([#496](https://github.com/zachowj/hass-node-red/issues/496)) ([@zachowj](https://github.com/zachowj)) ([cef6dd1](https://github.com/zachowj/hass-node-red/commit/cef6dd14688cfdd04de55ef09db68bdee0f5defa)), refs [#494](https://github.com/zachowj/hass-node-red/issues/494)
+
+
+### Documentation
+
+* add coverage badge ([@zachowj](https://github.com/zachowj)) ([3570c97](https://github.com/zachowj/hass-node-red/commit/3570c971a5084848eea456a7d145469f8ba79aa8))
+* add quality_scale.yaml with the current rule status ([#473](https://github.com/zachowj/hass-node-red/issues/473)) (@Swamp-Ig) ([59fe5f2](https://github.com/zachowj/hass-node-red/commit/59fe5f2704dc6f966108d3a8570e60c979042373))
+* correct availability, entity ID and diagnostics details ([@zachowj](https://github.com/zachowj)) ([ab977c4](https://github.com/zachowj/hass-node-red/commit/ab977c4a9f2c0a4b54e4b43b6225267cd2069ae7)), refs [#540](https://github.com/zachowj/hass-node-red/issues/540)
+* cover the Marketplace, use site links and update the tip image ([@zachowj](https://github.com/zachowj)) ([0673cf4](https://github.com/zachowj/hass-node-red/commit/0673cf4de1269ec1140ac40b19ecbacf50de3cb0)), refs [#540](https://github.com/zachowj/hass-node-red/issues/540)
+* document removal, data updates, examples, limitations and use cases ([@zachowj](https://github.com/zachowj)) ([1441402](https://github.com/zachowj/hass-node-red/commit/1441402edce2d164d7204695314cb754f2e3b2cf)), refs [#533](https://github.com/zachowj/hass-node-red/issues/533) [#534](https://github.com/zachowj/hass-node-red/issues/534) [#535](https://github.com/zachowj/hass-node-red/issues/535) [#536](https://github.com/zachowj/hass-node-red/issues/536) [#537](https://github.com/zachowj/hass-node-red/issues/537) [#538](https://github.com/zachowj/hass-node-red/issues/538)
+* hide the README install steps in the Marketplace ([@zachowj](https://github.com/zachowj)) ([caa6041](https://github.com/zachowj/hass-node-red/commit/caa60419bc2b529389a09d82e96355cfd2eac53c)), refs [#540](https://github.com/zachowj/hass-node-red/issues/540)
+* merge agent guidance into AGENTS.md ([@zachowj](https://github.com/zachowj)) ([1ee5178](https://github.com/zachowj/hass-node-red/commit/1ee51788af57b560b7421042159ac277ff6d58be))
+* move ADRs and agent notes to agents/ ([@zachowj](https://github.com/zachowj)) ([0f35489](https://github.com/zachowj/hass-node-red/commit/0f354893d287b4d771f147b1f7d3100d41e763a3)), refs [#539](https://github.com/zachowj/hass-node-red/issues/539)
+* point links at the reorganized node-red-contrib docs ([@zachowj](https://github.com/zachowj)) ([000e63c](https://github.com/zachowj/hass-node-red/commit/000e63cdc703a3308386b642d91082d617271d66))
+* **readme:** fix list indentation and codecov link ([@zachowj](https://github.com/zachowj)) ([2d238a4](https://github.com/zachowj/hass-node-red/commit/2d238a4b6fe77a16ca350e4fd0be52c214564f20))
+* record why we follow the quality scale ([#512](https://github.com/zachowj/hass-node-red/issues/512)) ([@zachowj](https://github.com/zachowj)) ([32dc28c](https://github.com/zachowj/hass-node-red/commit/32dc28c95bf95850de4d34f57d5ad2953e0c8454))
+* replace broken Buy Me a Coffee badge image ([@zachowj](https://github.com/zachowj)) ([c51e7d0](https://github.com/zachowj/hass-node-red/commit/c51e7d0809fb7ca0085481ddebb07a7935bdafeb))
+* trim the README and delete info.md ([@zachowj](https://github.com/zachowj)) ([31d9284](https://github.com/zachowj/hass-node-red/commit/31d92844438fca1aa0e6aabf8be5053a6f385483)), refs [#542](https://github.com/zachowj/hass-node-red/issues/542)
+* write the integration documentation pages ([@zachowj](https://github.com/zachowj)) ([8f81433](https://github.com/zachowj/hass-node-red/commit/8f81433ec4adb8620a1bb9b058553351fc248047)), refs [#540](https://github.com/zachowj/hass-node-red/issues/540)
+
+
+### Code Refactoring
+
+* drop the sentence trigger fallback for HA before 2026.3 (@Swamp-Ig) ([1ef7a5e](https://github.com/zachowj/hass-node-red/commit/1ef7a5efda1f1b572c38c9c31aa7ddec9b952642))
+* keep shared state in the config entry's runtime_data (@Swamp-Ig) ([7eb5873](https://github.com/zachowj/hass-node-red/commit/7eb5873110b7f0ac478d92f136b096876856505c))
+* move server connection tracking into server.py ([#515](https://github.com/zachowj/hass-node-red/issues/515)) ([@zachowj](https://github.com/zachowj)) ([5bb5127](https://github.com/zachowj/hass-node-red/commit/5bb5127d242747b6a43d3e4d98b175d3e69b5d10)), refs [#509](https://github.com/zachowj/hass-node-red/issues/509)
+* register the config flow through domain=DOMAIN ([#514](https://github.com/zachowj/hass-node-red/issues/514)) ([@zachowj](https://github.com/zachowj)) ([1cdea64](https://github.com/zachowj/hass-node-red/commit/1cdea645eb76ab61396a2f0a55e174813f56bcb6)), refs [#505](https://github.com/zachowj/hass-node-red/issues/505)
+* register the trigger service in async_setup ([#507](https://github.com/zachowj/hass-node-red/issues/507)) ([@zachowj](https://github.com/zachowj)) ([50ed04f](https://github.com/zachowj/hass-node-red/commit/50ed04f29924b74602ed5cb06d3289335240fe21))
+* remove the sentence trigger fallback for Home Assistant before 2025.10 ([@zachowj](https://github.com/zachowj)) ([4395fc8](https://github.com/zachowj/hass-node-red/commit/4395fc89d32a43342864450224bb5d7b27d5bacf)), refs [#477](https://github.com/zachowj/hass-node-red/issues/477)
+* set single_config_entry in the manifest ([#506](https://github.com/zachowj/hass-node-red/issues/506)) ([@zachowj](https://github.com/zachowj)) ([9577952](https://github.com/zachowj/hass-node-red/commit/95779522d412678a37844d3440a0f44089ed2555)), refs [#479](https://github.com/zachowj/hass-node-red/issues/479)
+
+
+### Tests
+
+* check pins copied from Home Assistant manifests ([@zachowj](https://github.com/zachowj)) ([7647216](https://github.com/zachowj/hass-node-red/commit/7647216168b9d300d6f80980bd89c1683fd05463))
+* cover device info on redeploy and failures that mustn't stop the others (@Swamp-Ig) ([7def7b4](https://github.com/zachowj/hass-node-red/commit/7def7b49279075f42956b5dee6bbb270c51a211b))
+* move to Home Assistant's pytest-homeassistant package ([#487](https://github.com/zachowj/hass-node-red/issues/487)) ([@zachowj](https://github.com/zachowj)) ([d32c1ce](https://github.com/zachowj/hass-node-red/commit/d32c1ce1286290ccea7b951f5822756d9358d6c6))
+* parametrize missing device_info id cases and assert exact friendly_name ([@pcbeingused33](https://github.com/pcbeingused33)) ([d79ca69](https://github.com/zachowj/hass-node-red/commit/d79ca69bc11c81be07b552e14da2376a6fc45204))
+* pin habluetooth to the version Home Assistant uses (@Swamp-Ig) ([9c0b866](https://github.com/zachowj/hass-node-red/commit/9c0b866dfaf522233c1a967e15ee5747c7cc1c81))
+* **sensor:** cover numeric timestamp on date sensor ([@zachowj](https://github.com/zachowj)) ([1820ddc](https://github.com/zachowj/hass-node-red/commit/1820ddc1b26c310c6675619d934712bbeaa88813))
+
+
+### Continuous Integration
+
+* add /take, /assign-me and /sub issue commands ([#493](https://github.com/zachowj/hass-node-red/issues/493)) ([@zachowj](https://github.com/zachowj)) ([8e4dfd8](https://github.com/zachowj/hass-node-red/commit/8e4dfd8f0810cbbf0a5379ce3ad1ff1d740afa0e))
+* add a pull request template and check PR titles ([#568](https://github.com/zachowj/hass-node-red/issues/568)) ([@zachowj](https://github.com/zachowj)) ([fccd86c](https://github.com/zachowj/hass-node-red/commit/fccd86c1000c7803597a75f13a18fb47f3ff84b2))
+* add Codecov config with a project coverage check and total in the PR comment (@Swamp-Ig) ([52fad7d](https://github.com/zachowj/hass-node-red/commit/52fad7d5a2579112c03a0ee07cd7def53c63561c))
+* add New Contributors to release notes ([@zachowj](https://github.com/zachowj)) ([23cc768](https://github.com/zachowj/hass-node-red/commit/23cc768677aa25a6f8eaba271d2a17e8f8d25bb9))
+* add strict mypy check for an explicit list of modules ([#485](https://github.com/zachowj/hass-node-red/issues/485)) ([@zachowj](https://github.com/zachowj)) ([37d5956](https://github.com/zachowj/hass-node-red/commit/37d595695cf513455af8d11dd07923d166e8c263))
+* check quality_scale.yaml with hassfest's rules ([#484](https://github.com/zachowj/hass-node-red/issues/484)) (@Swamp-Ig) ([99efd43](https://github.com/zachowj/hass-node-red/commit/99efd43204f2ee93b1a09945326cee4b6dd58bc8))
+* make /take tolerant of extra lines and remove triage labels ([@zachowj](https://github.com/zachowj)) ([97b0865](https://github.com/zachowj/hass-node-red/commit/97b08658f2882bd71fc20ee89b438948fb8d51b3))
+* only comment on PRs when coverage drops or the patch is uncovered ([@zachowj](https://github.com/zachowj)) ([cb880d9](https://github.com/zachowj/hass-node-red/commit/cb880d962b2e8a961f60638a4b629cb8dd8ffefe))
+* pin the hassfest image for the quality scale check ([#492](https://github.com/zachowj/hass-node-red/issues/492)) (@Swamp-Ig) ([2e88dce](https://github.com/zachowj/hass-node-red/commit/2e88dce717f90ec2149ea28e65a6adf35f6ce62e))
+* redeploy the docs site when docs/ changes ([@zachowj](https://github.com/zachowj)) ([3eb1fb2](https://github.com/zachowj/hass-node-red/commit/3eb1fb2f1f3a9415e3d4e03075add6e2ca7e82c4))
+* rename waiting-for-response label to needs-info ([#470](https://github.com/zachowj/hass-node-red/issues/470)) ([@zachowj](https://github.com/zachowj)) ([238eed0](https://github.com/zachowj/hass-node-red/commit/238eed0a3b3628dddbb765e430fd925a19eb2f3e))
+* report branch coverage to Codecov ([@zachowj](https://github.com/zachowj)) ([1e6f854](https://github.com/zachowj/hass-node-red/commit/1e6f8546b0082b4be287762c053967528c5cd41e))
+* run the type check in its own job with a pinned Home Assistant ([#486](https://github.com/zachowj/hass-node-red/issues/486)) ([@zachowj](https://github.com/zachowj)) ([0b91ea1](https://github.com/zachowj/hass-node-red/commit/0b91ea1ab0569244646af91d3e404f709b2bb97b))
+* show commit authors in the release notes ([#503](https://github.com/zachowj/hass-node-red/issues/503)) ([@zachowj](https://github.com/zachowj)) ([6019577](https://github.com/zachowj/hass-node-red/commit/6019577a1b0a6a40e8c2e7119805a70d97bdc1f4))
+* stop Renovate bumping .python-version ([@zachowj](https://github.com/zachowj)) ([86d4d30](https://github.com/zachowj/hass-node-red/commit/86d4d309331b48d62e8051ca7976ee1a32c250af))
+* stop running the checks twice on pull requests ([#513](https://github.com/zachowj/hass-node-red/issues/513)) ([@zachowj](https://github.com/zachowj)) ([1485796](https://github.com/zachowj/hass-node-red/commit/1485796e318846e430f56265565f4d15e192e04e))
+* type check entity, number and text ([#499](https://github.com/zachowj/hass-node-red/issues/499)) ([@zachowj](https://github.com/zachowj)) ([f4b11cb](https://github.com/zachowj/hass-node-red/commit/f4b11cb9ef77a36b4c1d1a1711329757bf3800b4))
+* type check five more modules ([#497](https://github.com/zachowj/hass-node-red/issues/497)) ([@zachowj](https://github.com/zachowj)) ([89df054](https://github.com/zachowj/hass-node-red/commit/89df0540cd9e896f3283483f9ffa534c4d23e8eb))
+* type check sensor, time and binary_sensor ([#498](https://github.com/zachowj/hass-node-red/issues/498)) ([@zachowj](https://github.com/zachowj)) ([f5f7c33](https://github.com/zachowj/hass-node-red/commit/f5f7c3329b7d55dcdda5873effd3d1c587a7d602))
+* type check sentence and mark strict-typing done ([#500](https://github.com/zachowj/hass-node-red/issues/500)) ([@zachowj](https://github.com/zachowj)) ([4395fc8](https://github.com/zachowj/hass-node-red/commit/4395fc89d32a43342864450224bb5d7b27d5bacf))
+* type check the whole integration ([#502](https://github.com/zachowj/hass-node-red/issues/502)) ([@zachowj](https://github.com/zachowj)) ([69d7f85](https://github.com/zachowj/hass-node-red/commit/69d7f85d4d4cda70519ce0488ef5417b5de3790e))
+* upload test coverage to Codecov ([@zachowj](https://github.com/zachowj)) ([522bb14](https://github.com/zachowj/hass-node-red/commit/522bb14d0c8e3c81dafa671020c0eea302f2d80c))
+* upload test results to Codecov Test Analytics ([@zachowj](https://github.com/zachowj)) ([35899a0](https://github.com/zachowj/hass-node-red/commit/35899a08e1f974bbe8c19ce5f333a41beebd4b1d))
+* warn about commit messages that aren't conventional ([@zachowj](https://github.com/zachowj)) ([b6aae9e](https://github.com/zachowj/hass-node-red/commit/b6aae9e69d5532fcb2a28886326ceb5aa837a064))
+
+
+### Miscellaneous Chores
+
+* **deps:** update home assistant to v2026.12.3 ([@renovate](https://github.com/renovate)[bot]) ([e63a885](https://github.com/zachowj/hass-node-red/commit/e63a885eac8b4b65d577f69a42bb9d2998239303))
+* **deps:** update pre-commit hook astral-sh/ruff-pre-commit to v0.17.8 ([@renovate](https://github.com/renovate)[bot]) ([997d95f](https://github.com/zachowj/hass-node-red/commit/997d95f94130213d2ca760b7ba51cff120600eb0))
+* drop the chmod from scripts/setup ([#490](https://github.com/zachowj/hass-node-red/issues/490)) ([@zachowj](https://github.com/zachowj)) ([021d854](https://github.com/zachowj/hass-node-red/commit/021d854532bb28028a81bfc2c99a4ee2d835e6c3))
+* install the matching test package in scripts/version ([#491](https://github.com/zachowj/hass-node-red/issues/491)) ([@zachowj](https://github.com/zachowj)) ([2e3b231](https://github.com/zachowj/hass-node-red/commit/2e3b231584a5508b30bc7fd89c9410878e608e7c))
+* set PARALLEL_UPDATES on every platform ([#511](https://github.com/zachowj/hass-node-red/issues/511)) ([@zachowj](https://github.com/zachowj)) ([987a355](https://github.com/zachowj/hass-node-red/commit/987a3553967a5e28976dcb8897599954bb70bb93)), refs [#483](https://github.com/zachowj/hass-node-red/issues/483)
+
 ## [5.2.1](https://github.com/zachowj/hass-node-red/compare/v5.2.0...v5.2.1) (2026-12-14)
 
 
