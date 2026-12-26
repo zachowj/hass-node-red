@@ -19,7 +19,7 @@ Pull requests are the best way to propose changes to the codebase.
 4. Test your contribution (`scripts/test`).
 5. Open the pull request and fill in the template. Delete the sections that don't apply.
 
-Use [Conventional Commits](https://www.conventionalcommits.org) for the pull request's title and commit messages, such as `fix(sensor): show only the date`. The changelog is built from the title when the pull request is squashed, and from the commit messages when it is rebased. Add `!` before the colon for a breaking change. A check on the pull request fails if the title doesn't match, and runs again when you edit it.
+Use [Conventional Commits](https://www.conventionalcommits.org) for the pull request's title and commit messages, such as `fix(sensor): show only the date`. The changelog is built from the title when the pull request is squashed, and from the commit messages when it is rebased. Add `!` before the colon for a breaking change. A check on the pull request fails if the title doesn't match, and runs again when you edit it. It also warns about commit messages that don't match.
 
 ## Issue commands
 
