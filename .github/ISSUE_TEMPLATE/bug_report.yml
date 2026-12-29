@@ -48,6 +48,13 @@ body:
       required: true
   - type: textarea
     attributes:
+      label: Diagnostics file
+      description: If you have Node-RED Companion 6.0.0 or later, attach its diagnostics file. In Home Assistant go to **Settings** > **Devices & services** > **Node-RED Companion**, open the three-dot menu of the integration entry and select **Download diagnostics**. It includes names and configuration, so read it before you attach it.
+      placeholder: Drag and drop the file here
+    validations:
+      required: false
+  - type: textarea
+    attributes:
       label: Additional context
       description: Add any other context about the problem.
     validations:
