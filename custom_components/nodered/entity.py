@@ -288,9 +288,9 @@ class NodeRedEntity(Entity):
     ) -> AppliedSettings:
         """Apply checked settings to an added entity, without writing its state.
 
-        With replace, as on re-discovery, the values are compared with the
-        entity's. Returns what _write_applied has to tell Node-RED. A failure
-        raises InvalidSettingError and leaves the entity as it was.
+        With replace, as on re-discovery, the values are applied too. Returns
+        what _write_applied has to tell Node-RED. A failure leaves the entity as
+        it was, and raises InvalidSettingError, or vol.Invalid for a value.
         """
         with self._undo_on_error():
             self._assign_settings(changes)
@@ -322,10 +322,17 @@ class NodeRedEntity(Entity):
             )
 
     def _apply_rediscovered_values(self, values: dict[str, Any]) -> bool:
-        """Apply the values sent with a re-discovery, which are ignored here.
+        """Apply the values sent with a re-discovery, after the new settings.
 
         Returns whether Node-RED is missing the value kept.
+
+        Raises vol.Invalid if a value is rejected.
         """
+        # Without the new values, so only the settings can be at fault
+        self._fit_value()
+        self._check_writable()
+        self.update_entity_state_attributes(values)
+        self.validate_state()
         return False
 
     def _fit_value(self) -> bool:

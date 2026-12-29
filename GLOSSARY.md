@@ -15,3 +15,11 @@ _Avoid_: Settings (for the whole bundle), options
 **Setting**:
 One field of an entity config that says how the entity should look and behave, such as its name, icon, limits or options. It is not what the entity currently reads.
 _Avoid_: Config (for a single field), option, property
+
+**Value**:
+Something an entity currently reads, sent outside its entity config, such as its state or attributes. Whether it is available is not a value: that says whether the values can be trusted.
+_Avoid_: State (for all values), reading
+
+**Input value**:
+A value that Home Assistant can set as well as Node-RED. It has a version, so the newer of the two can be told apart.
+_Avoid_: Settable value, value (when only this kind is meant)
