@@ -367,6 +367,26 @@ async def test_update_config_state_class_clears_an_unsupported_last_reset(
     }
 
 
+@pytest.mark.parametrize("path", ["creation", "rediscovery", "update_config"])
+async def test_name_that_is_a_number_is_used_as_text(
+    hass: HomeAssistant, client: MockHAClientWebSocket, path: str
+) -> None:
+    """A named device's name is compared with it, which needs text."""
+    node = Node(hass, client, "sensor", {"state": 1})
+    if path != "creation":
+        reply = await node.send(node.discovery({}) | {"device_info": DEVICE})
+        assert reply["success"], reply
+
+    if path == "update_config":
+        await node.update_config({"name": 5})
+    else:
+        reply = await node.send(node.discovery({"name": 5}) | {"device_info": DEVICE})
+        assert reply["success"], reply
+
+    [state] = hass.states.async_all("sensor")
+    assert state.attributes["friendly_name"] == "Device 5"
+
+
 @dataclass
 class Bad:
     """A setting that can't be used, on an entity that's otherwise fine."""
@@ -426,6 +446,10 @@ BAD_SETTINGS = [
             "Invalid options: abc",
         ),
         id="sensor_options_not_a_list",
+    ),
+    pytest.param(
+        Bad("sensor", {}, {"name": ["x"]}, 1, "Invalid name"),
+        id="name_not_text",
     ),
     pytest.param(
         Bad(
