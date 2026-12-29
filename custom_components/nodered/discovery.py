@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
+
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -119,8 +121,8 @@ def async_discover(
 ) -> None:
     """Create or update the entity described by a discovery message.
 
-    Raises if a new entity can't be created or a setting is bad, so the caller
-    can reply with the error.
+    Raises if a new entity can't be created, a setting is bad or a value is
+    rejected, so the caller can reply with the error.
     """
     data = async_require_data(hass)
 
@@ -145,7 +147,7 @@ def async_discover(
             return
         try:
             entity.handle_discovery_update(msg, connection)
-        except InvalidSettingError:
+        except (InvalidSettingError, vol.Invalid):
             raise
         except Exception:
             _LOGGER.exception("Error updating %s", entity.entity_id)

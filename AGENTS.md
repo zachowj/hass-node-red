@@ -30,7 +30,7 @@ When you open a pull request, write its body from `.github/PULL_REQUEST_TEMPLATE
 
 **Discovery / entity routing** (`discovery.py`) — no dispatcher signals; it is a direct registry in `NodeRedData`:
 - Each platform's `async_setup_entry` calls `entity.async_setup_discovery(...)`, which registers a `discover` callback per component in `discovery_platforms`.
-- `nodered/discovery` → `async_discover`: the entity key is `nodered-{server_id}-{node_id}` (also the `unique_id`). First message creates the entity via the platform callback and records the key in `already_discovered`; later messages call `entity.handle_discovery_update` (config/device-info updates, or `remove`).
+- `nodered/discovery` → `async_discover`: the entity key is `nodered-{server_id}-{node_id}` (also the `unique_id`). First message creates the entity via the platform callback and records the key in `already_discovered`; later messages call `entity.handle_discovery_update` (config/device-info updates and values, or `remove`).
 - Entities register themselves in `entities` on `async_added_to_hass`; `nodered/entity` (state) and `nodered/entity/update_config` look entities up there via `async_get_entity`.
 - On removal (including an aborted add), the entity forgets its discovery key so a later discovery recreates it.
 

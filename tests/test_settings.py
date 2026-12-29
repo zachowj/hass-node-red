@@ -815,6 +815,8 @@ async def test_sensor_reading_that_does_not_fit_is_unknown(  # noqa: PLR0917
     """The settings are applied, and a later reading is shown."""
     node = Node(hass, client, "sensor", {"state": state})
     await node.discover(old)
+    # A value sent with the new settings would be rejected, not dropped
+    node.values = {}
 
     reply = await _change(node, path, new)
 
