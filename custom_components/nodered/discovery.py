@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_BINARY_SENSOR,
@@ -148,6 +149,12 @@ def async_discover(
             raise
         except Exception:
             _LOGGER.exception("Error updating %s", entity.entity_id)
+    elif msg.get(CONF_REMOVE):
+        # Deleted while there was no entity, such as during a restart
+        registry = er.async_get(hass)
+        if entity_id := registry.async_get_entity_id(component, DOMAIN, unique_id):
+            _LOGGER.debug("Removing %s %s %s", component, server_id, node_id)
+            registry.async_remove(entity_id)
     else:
         _LOGGER.debug("Creating %s %s %s", component, server_id, node_id)
 
