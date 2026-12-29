@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 import logging
+import math
 import re
 from time import monotonic
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
@@ -41,6 +42,7 @@ from .const import (
     CONF_NAME,
     CONF_NODE_ID,
     CONF_OBJECT_ID,
+    CONF_OPTIONS,
     CONF_PAYLOAD,
     CONF_REMOVE,
     CONF_SERVER_ID,
@@ -93,13 +95,26 @@ def convert_setting[T](key: str, convert: Callable[[Any], T], value: Any) -> T:
         raise InvalidSettingError("invalid_value", setting=key, value=value) from err
 
 
+def convert_options(_entity: NodeRedEntity, value: Any) -> Any:
+    """Require a list, as a string would match any part of itself."""
+    # "" is how an unset field arrives
+    if value != "" and not isinstance(value, list):
+        raise InvalidSettingError("invalid_value", setting=CONF_OPTIONS, value=value)
+    return value
+
+
 def number_setting(key: str, attr: str, default: float) -> Setting:
     """Return a setting that takes a number."""
 
     def convert(_entity: NodeRedEntity, value: Any) -> float:
-        if isinstance(value, (int, float)):
-            return value
-        return convert_setting(key, float, value)
+        number = (
+            value
+            if isinstance(value, (int, float))
+            else convert_setting(key, float, value)
+        )
+        if isinstance(number, float) and not math.isfinite(number):
+            raise InvalidSettingError("invalid_value", setting=key, value=value)
+        return number
 
     return Setting(key, attr, default, convert=convert)
 

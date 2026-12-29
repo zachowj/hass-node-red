@@ -400,6 +400,34 @@ BAD_SETTINGS = [
         id="min_value_not_a_number",
     ),
     pytest.param(
+        Bad("number", {}, {"min_value": "nan"}, 3, "Invalid min_value: nan"),
+        id="min_value_nan",
+    ),
+    pytest.param(
+        Bad("number", {}, {"max_value": "inf"}, 3, "Invalid max_value: inf"),
+        id="max_value_infinite",
+    ),
+    pytest.param(
+        Bad(
+            "select",
+            {"options": ["a", "b"]},
+            {"options": "abc"},
+            "a",
+            "Invalid options: abc",
+        ),
+        id="select_options_not_a_list",
+    ),
+    pytest.param(
+        Bad(
+            "sensor",
+            {"device_class": "enum", "options": ["a", "b"]},
+            {"options": "abc"},
+            "a",
+            "Invalid options: abc",
+        ),
+        id="sensor_options_not_a_list",
+    ),
+    pytest.param(
         Bad(
             "text",
             {"min_length": 1, "max_length": 9},
