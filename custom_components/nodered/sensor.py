@@ -19,7 +19,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_LAST_RESET, CONF_OPTIONS, CONF_SENSOR, CONF_STATE_CLASS
 from .data import NodeRedConfigEntry
-from .entity import NodeRedEntity, Setting, async_setup_discovery, known_class
+from .entity import (
+    NodeRedEntity,
+    Setting,
+    async_setup_discovery,
+    convert_options,
+    known_class,
+)
 from .errors import InvalidSettingError
 from .utils import contrib_supports_presence_available
 
@@ -66,7 +72,7 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
             ),
         ),
         Setting(CONF_LAST_RESET, "_attr_last_reset", convert=_parse_last_reset),
-        Setting(CONF_OPTIONS, "_attr_options"),
+        Setting(CONF_OPTIONS, "_attr_options", convert=convert_options),
         # Replaces the common entry: a sensor converts from its native unit
         Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
     )

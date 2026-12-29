@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_OPTIONS, CONF_SELECT
 from .data import NodeRedConfigEntry
-from .entity import NodeRedInputEntity, Setting, async_setup_discovery
+from .entity import NodeRedInputEntity, Setting, async_setup_discovery, convert_options
 from .errors import InvalidSettingError
 
 # Nothing polls, and actions only queue a message to Node-RED
@@ -39,7 +39,12 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     )
     settings = (
         *NodeRedInputEntity.settings,
-        Setting(CONF_OPTIONS, "_attr_options", null_is_ignored=True),
+        Setting(
+            CONF_OPTIONS,
+            "_attr_options",
+            convert=convert_options,
+            null_is_ignored=True,
+        ),
     )
 
     def _check_settings(self, values: dict[str, Any]) -> None:
