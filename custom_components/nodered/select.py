@@ -13,7 +13,7 @@ from .const import CONF_OPTIONS, CONF_SELECT
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, Setting, async_setup_discovery, convert_options
 from .errors import InvalidSettingError
-from .values import Value
+from .values import InputValue
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -29,16 +29,38 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSelect, async_add_entities)
 
 
+def _default_option(entity: "NodeRedSelect") -> str | None:
+    """Return the first option, like input_select."""
+    options = entity.options
+    return options[0] if options else None
+
+
+def _accept_option(entity: "NodeRedSelect", value: str) -> str:
+    """Return the option, or raise vol.Invalid if it isn't one of the options."""
+    # HA shows an option that isn't listed as unknown instead of raising
+    if value not in entity.options:
+        raise vol.Invalid(f"'{value}' is not one of the options", path=[CONF_STATE])
+    return value
+
+
+def _fit_option(entity: "NodeRedSelect", value: str) -> str | None:
+    """Take the first option if the current one was removed."""
+    return value if value in entity.options else _default_option(entity)
+
+
 class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     """Node-RED text class."""
 
     component = CONF_SELECT
     values = (
         *NodeRedInputEntity.values,
-        Value(
+        InputValue(
             CONF_STATE,
             "_attr_current_option",
-            lambda entity, value: entity.accept_value(value),
+            _accept_option,
+            accept=_accept_option,
+            fit=_fit_option,
+            default=_default_option,
         ),
     )
     settings = (
@@ -56,13 +78,6 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
         if not values["_attr_options"]:
             raise InvalidSettingError("no_options")
 
-    def _fit_value(self) -> bool:
-        """Take the first option if the current one was removed."""
-        if (value := self._attr_current_option) is None or value in self._attr_options:
-            return False
-        self._attr_current_option = self.default_value()
-        return True
-
     async def async_get_restored_value(self) -> str | None:
         """Return the option saved before Home Assistant restarted, if any."""
         value: str | None = await self.async_get_saved_value()
@@ -72,18 +87,6 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
         if last_state := await self.async_get_last_state():
             return last_state.state
         return None
-
-    def default_value(self) -> str | None:
-        """Use the first option, like input_select."""
-        options = getattr(self, "_attr_options", [])
-        return options[0] if options else None
-
-    def accept_value(self, value: str) -> str:
-        """Return the option, or raise vol.Invalid if it isn't one of the options."""
-        # HA shows an option that isn't listed as unknown instead of raising
-        if value not in getattr(self, "_attr_options", []):
-            raise vol.Invalid(f"'{value}' is not one of the options", path=[CONF_STATE])
-        return value
 
     async def async_select_option(self, option: str) -> None:
         """Set new option."""

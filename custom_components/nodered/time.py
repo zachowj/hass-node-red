@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_TIME
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, async_setup_discovery
-from .values import Value
+from .values import InputValue, value_only
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -45,10 +45,13 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity):
     component = CONF_TIME
     values = (
         *NodeRedInputEntity.values,
-        Value(
+        InputValue(
             CONF_STATE,
             "_attr_native_value",
-            lambda _entity, value: _convert_string_to_time(value),
+            value_only(_convert_string_to_time),
+            to_node_red=value_only(time.isoformat),
+            # Like input_datetime
+            default=lambda _entity: time(0, 0),
         ),
     )
 
@@ -62,14 +65,6 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity):
             return dt_util.parse_time(last_state.state)
         return None
 
-    def default_value(self) -> time:
-        """Use midnight, like input_datetime."""
-        return time(0, 0)
-
     async def async_set_value(self, value: time) -> None:
         """Set new value."""
         self.apply_value_from_ha(value)
-
-    def value_to_node_red(self, value: time) -> str:
-        """Send the time as an ISO string."""
-        return value.isoformat()

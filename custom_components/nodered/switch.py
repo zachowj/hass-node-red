@@ -13,7 +13,7 @@ from .const import CONF_DATA, CONF_MESSAGE, CONF_OUTPUT_PATH, CONF_SWITCH
 from .data import NodeRedConfigEntry
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 from .utils import parse_on_state
-from .values import Value
+from .values import Value, value_only
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -47,7 +47,7 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
         Value(
             CONF_STATE,
             "_attr_is_on",
-            lambda _entity, value: parse_on_state(value),
+            value_only(parse_on_state),
         ),
     )
 

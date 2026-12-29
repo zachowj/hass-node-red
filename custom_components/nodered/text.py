@@ -18,7 +18,7 @@ from .entity import (
     number_setting,
 )
 from .errors import InvalidSettingError
-from .values import Value
+from .values import InputValue, value_only
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -68,12 +68,30 @@ def _convert_mode(_entity: NodeRedEntity, value: Any) -> TextMode:
 class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     """Node-RED text class."""
 
-    _attr_native_value = None
+    _attr_native_value: str | None = None
     component = CONF_TEXT
+
+    def _accept_text(self, value: str) -> str:
+        """Return the value, or raise vol.Invalid if the limits or pattern reject it."""
+        previous = self._attr_native_value
+        self._attr_native_value = value
+        try:
+            self.validate_state()
+        finally:
+            self._attr_native_value = previous
+        return value
+
     values = (
         *NodeRedInputEntity.values,
         # A string, since HA measures the value's length
-        Value(CONF_STATE, "_attr_native_value", lambda _entity, value: str(value)),
+        InputValue(
+            CONF_STATE,
+            "_attr_native_value",
+            value_only(str),
+            accept=_accept_text,
+            # Like input_text
+            default=lambda _entity: "",
+        ),
     )
     settings = (
         *NodeRedInputEntity.settings,
@@ -97,20 +115,6 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
         if last_text_data := await self.async_get_last_text_data():
             return last_text_data.native_value
         return None
-
-    def default_value(self) -> str:
-        """Use empty text, like input_text."""
-        return ""
-
-    def accept_value(self, value: str) -> str:
-        """Return the value, or raise vol.Invalid if the limits or pattern reject it."""
-        previous = self._attr_native_value
-        self._attr_native_value = value
-        try:
-            self.validate_state()
-        finally:
-            self._attr_native_value = previous
-        return value
 
     async def async_set_value(self, value: str) -> None:
         """Set new value."""

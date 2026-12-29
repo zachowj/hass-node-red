@@ -15,10 +15,8 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.nodered.const import DOMAIN, ECHO_TIMEOUT
 from custom_components.nodered.discovery import async_get_entity
-from custom_components.nodered.number import NodeRedNumber
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
-from tests.helpers import FakeConnection, add_entry_with_data
 
 VALUE_ENTITIES = [
     pytest.param("number", {}, 5, "5", id="number"),
@@ -768,7 +766,7 @@ async def test_echo_is_forgotten_after_the_timeout(
     client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
 
     with patch(
-        "custom_components.nodered.entity.monotonic",
+        "custom_components.nodered.input_value.monotonic",
         return_value=monotonic() + ECHO_TIMEOUT + 1,
     ):
         await _echo(client, 10, 1)
@@ -787,22 +785,28 @@ async def test_rediscovery_forgets_pending_echoes(
     assert hass.states.get("number.value_entity").state == "1"
 
 
-def test_lost_connection_forgets_pending_echoes(
-    hass: HomeAssistant, fake_connection: FakeConnection
+async def test_lost_connection_forgets_pending_echoes(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
 ) -> None:
     """Values sent on a lost connection aren't waited for."""
-    add_entry_with_data(hass)
-    number = NodeRedNumber(
-        hass,
-        {"id": 1, "server_id": "s1", "node_id": "n1", "config": {}},
-        fake_connection,
+    client = await _set_number_twice_from_ha(hass, hass_ws_client, None)
+    await client.close()
+    await hass.async_block_till_done()
+
+    other = await hass_ws_client(hass)
+    await other.send_json(
+        {
+            "id": 1,
+            "type": "nodered/entity",
+            "server_id": "s1",
+            "node_id": "n1",
+            "state": 1,
+        }
     )
-    number.async_write_ha_state = lambda: None  # type: ignore[method-assign]
-    number.send_value_change(1)
-
-    number.handle_lost_connection()
-
-    assert not number._pending_echoes
+    reply = await other.receive_json()
+    # Applied, not dropped as the echo of the first value
+    assert reply["result"] == {"version": 4}
 
 
 @pytest.mark.parametrize(
