@@ -585,6 +585,30 @@ async def test_object_id_after_remove_does_not_warn_when_not_taken(
     assert _entity_id_warnings(caplog) == []
 
 
+@pytest.mark.parametrize("registered", [True, False])
+async def test_remove_before_discovery_creates_nothing(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, registered: bool
+) -> None:
+    """A node deleted while Home Assistant was down loses its registry entry."""
+    registry = er.async_get(hass)
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    if registered:
+        registry.async_get_or_create(
+            "switch", DOMAIN, "nodered-s1-n1", config_entry=entry
+        )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+
+    await client.send_json({**_switch_discovery(1, {}), "remove": True})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    assert hass.states.async_all("switch") == []
+    assert registry.async_get_entity_id("switch", DOMAIN, "nodered-s1-n1") is None
+
+
 @pytest.mark.parametrize(
     ("component", "defaults", "changes"),
     [
