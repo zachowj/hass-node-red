@@ -95,6 +95,13 @@ def convert_setting[T](key: str, convert: Callable[[Any], T], value: Any) -> T:
         raise InvalidSettingError("invalid_value", setting=key, value=value) from err
 
 
+def _convert_name(_entity: NodeRedEntity, value: Any) -> str:
+    """Take a number as text, since the device's name is compared with it."""
+    if not isinstance(value, (str, int, float)):
+        raise InvalidSettingError("invalid_value", setting=CONF_NAME, value=value)
+    return str(value)
+
+
 def convert_options(_entity: NodeRedEntity, value: Any) -> Any:
     """Require a list, as a string would match any part of itself."""
     # "" is how an unset field arrives
@@ -183,6 +190,7 @@ class NodeRedEntity(Entity):
             CONF_NAME,
             "_attr_name",
             default_from=lambda entity: entity._default_name,  # noqa: SLF001
+            convert=_convert_name,
         ),
         Setting(CONF_ICON, "_attr_icon"),
         Setting(CONF_ENTITY_PICTURE, "_attr_entity_picture"),
