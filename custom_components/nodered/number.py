@@ -13,13 +13,14 @@ from homeassistant.components.number.const import (
     NumberDeviceClass,
     NumberMode,
 )
-from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
+from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_NUMBER
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, Setting, async_setup_discovery, number_setting
+from .values import Value
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -42,6 +43,13 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedNumber, async_add_entities)
 
 
+def _convert_number(state: Any) -> float:
+    """Parse a string state, since HA's unit conversion needs a number."""
+    if isinstance(state, (int, float)):
+        return state
+    return float(vol.Coerce(float)(state))
+
+
 # RestoreNumber types its restore data more narrowly than the wrapper that adds the
 # value version, which reads back the same through as_dict()
 class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
@@ -50,9 +58,13 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
     _attr_native_value = None
     component = CONF_NUMBER
     device_classes = NumberDeviceClass
-    update_attrs = (
-        *NodeRedInputEntity.update_attrs,
-        "_attr_native_value",
+    values = (
+        *NodeRedInputEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_native_value",
+            lambda _entity, value: _convert_number(value),
+        ),
     )
     settings = (
         *NodeRedInputEntity.settings,
@@ -71,12 +83,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
         self.apply_value_from_ha(value)
-
-    def value_from_node_red(self, state: Any) -> float:
-        """Parse a string state, since HA's unit conversion needs a number."""
-        if isinstance(state, (int, float)):
-            return state
-        return float(vol.Coerce(float)(state))
 
     def accept_value(self, value: float) -> float:
         """Return the value moved inside the limits."""

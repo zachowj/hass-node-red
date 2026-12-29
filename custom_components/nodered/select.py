@@ -13,6 +13,7 @@ from .const import CONF_OPTIONS, CONF_SELECT
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, Setting, async_setup_discovery, convert_options
 from .errors import InvalidSettingError
+from .values import Value
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -32,10 +33,13 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     """Node-RED text class."""
 
     component = CONF_SELECT
-    value_attr = "_attr_current_option"
-    update_attrs = (
-        *NodeRedInputEntity.update_attrs,
-        "_attr_current_option",
+    values = (
+        *NodeRedInputEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_current_option",
+            lambda entity, value: entity.accept_value(value),
+        ),
     )
     settings = (
         *NodeRedInputEntity.settings,
@@ -84,7 +88,3 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Set new option."""
         self.apply_value_from_ha(option)
-
-    def value_from_node_red(self, state: Any) -> str:
-        """Use the state if it's one of the options."""
-        return self.accept_value(state)

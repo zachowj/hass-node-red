@@ -873,7 +873,7 @@ def _attrs(entity: NodeRedEntity) -> dict[str, Any]:
 async def test_rejected_update_restores_every_changed_attribute(
     hass: HomeAssistant, component: str, fields: dict[str, Any], new_state: Any
 ) -> None:
-    """Every attribute an entity update can change is in update_attrs."""
+    """Every attribute an entity update can change is covered by undo."""
     config_entry = MockConfigEntry(domain=DOMAIN, data={})
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)

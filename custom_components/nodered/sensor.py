@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime
 import logging
-from typing import Any
 
 from dateutil import parser
 import voluptuous as vol
@@ -12,7 +11,6 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, CONF_UNIT_OF_MEASUREMENT, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -27,7 +25,7 @@ from .entity import (
     known_class,
 )
 from .errors import InvalidSettingError
-from .utils import contrib_supports_presence_available
+from .values import Value
 
 # Read-only, and Node-RED pushes the state
 PARALLEL_UPDATES = 0
@@ -58,10 +56,15 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
 
     component = CONF_SENSOR
     device_classes = SensorDeviceClass
-    update_attrs = (
-        *NodeRedEntity.update_attrs,
-        "_attr_native_value",
+    values = (
+        *NodeRedEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_native_value",
+            lambda entity, value: entity.convert_state(value),
+        ),
     )
+    unavailable_until_read = True
     settings = (
         *NodeRedEntity.settings,
         Setting(
@@ -76,20 +79,6 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         # Replaces the common entry: a sensor converts from its native unit
         Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
     )
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        config: dict[str, Any],
-        connection: ActiveConnection | None = None,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(hass, config, connection)
-        # No reading yet: unavailable once presence-available applies
-        if CONF_STATE not in config and contrib_supports_presence_available(
-            hass, connection
-        ):
-            self._attr_available = False
 
     def convert_state(
         self, state: str | float | None
@@ -151,14 +140,6 @@ class NodeRedSensor(NodeRedEntity, SensorEntity):
         return vol.Invalid(
             f"'{state}' is not a valid {self.device_class}", path=[CONF_STATE]
         )
-
-    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Update entity state attributes."""
-        super().update_entity_state_attributes(msg)
-        # Only update native value when a state key is present; this avoids
-        # overwriting existing values when messages only include attributes.
-        if CONF_STATE in msg:
-            self._attr_native_value = self.convert_state(msg.get(CONF_STATE))
 
     def _fit_value(self) -> bool:
         """Show unknown if the reading doesn't fit the new settings.

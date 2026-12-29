@@ -76,6 +76,39 @@ async def test_sensor_discovery_without_state_presence_is_unavailable(
     assert state.state == STATE_UNAVAILABLE
 
 
+@pytest.mark.parametrize("component", ["sensor", "binary_sensor"])
+async def test_discovery_without_state_presence_overrides_available(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    component: str,
+) -> None:
+    """With presence-available, no value is unavailable whatever was sent."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "nodered/version", CONF_CONTRIB_VERSION: "0.80.3"}
+    )
+    assert (await client.receive_json())["success"]
+
+    await client.send_json(
+        {
+            "id": 2,
+            "type": "nodered/discovery",
+            "component": component,
+            "server_id": "s1",
+            "node_id": "no-state",
+            "available": True,
+            "config": {"name": "No State"},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+
+    state = hass.states.get(f"{component}.no_state")
+    assert state is not None
+    assert state.state == STATE_UNAVAILABLE
+
+
 async def test_sensor_discovery_with_state_then_entity_updates(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,

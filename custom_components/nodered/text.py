@@ -18,6 +18,7 @@ from .entity import (
     number_setting,
 )
 from .errors import InvalidSettingError
+from .values import Value
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -69,9 +70,10 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
 
     _attr_native_value = None
     component = CONF_TEXT
-    update_attrs = (
-        *NodeRedInputEntity.update_attrs,
-        "_attr_native_value",
+    values = (
+        *NodeRedInputEntity.values,
+        # A string, since HA measures the value's length
+        Value(CONF_STATE, "_attr_native_value", lambda _entity, value: str(value)),
     )
     settings = (
         *NodeRedInputEntity.settings,
@@ -113,7 +115,3 @@ class NodeRedText(NodeRedInputEntity, RestoreText):  # type: ignore[misc]
     async def async_set_value(self, value: str) -> None:
         """Set new value."""
         self.apply_value_from_ha(value)
-
-    def value_from_node_red(self, state: Any) -> str:
-        """Use the state as a string, since HA measures the value's length."""
-        return str(state)

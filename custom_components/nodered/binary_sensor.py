@@ -7,7 +7,6 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.components.lock import LockState
-from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, STATE_HOME, STATE_OPEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -15,7 +14,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_BINARY_SENSOR
 from .data import NodeRedConfigEntry
 from .entity import NodeRedEntity, async_setup_discovery
-from .utils import contrib_supports_presence_available, parse_on_state
+from .utils import parse_on_state
+from .values import Value
 
 # Read-only, and Node-RED pushes the state
 PARALLEL_UPDATES = 0
@@ -39,32 +39,15 @@ class NodeRedBinarySensor(NodeRedEntity, BinarySensorEntity):
 
     component = CONF_BINARY_SENSOR
     device_classes = BinarySensorDeviceClass
-    update_attrs = (
-        *NodeRedEntity.update_attrs,
-        "_attr_is_on",
+    values = (
+        *NodeRedEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_is_on",
+            lambda _entity, value: _parse_state(value),
+        ),
     )
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        config: dict[str, Any],
-        connection: ActiveConnection | None = None,
-    ) -> None:
-        """Initialize the binary sensor."""
-        super().__init__(hass, config, connection)
-        if CONF_STATE in config:
-            self._attr_is_on = _parse_state(config[CONF_STATE])
-        else:
-            self._attr_is_on = None
-            # No reading yet: unavailable once presence-available applies
-            if contrib_supports_presence_available(hass, connection):
-                self._attr_available = False
-
-    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Update entity state attributes."""
-        super().update_entity_state_attributes(msg)
-        if CONF_STATE in msg:
-            self._attr_is_on = _parse_state(msg[CONF_STATE])
+    unavailable_until_read = True
 
 
 def _parse_state(value: Any) -> bool | None:
