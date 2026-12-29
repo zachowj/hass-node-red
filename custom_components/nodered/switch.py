@@ -4,7 +4,6 @@ import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass
-from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_STATE, CONF_TYPE, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import ToggleEntity
@@ -14,6 +13,7 @@ from .const import CONF_DATA, CONF_MESSAGE, CONF_OUTPUT_PATH, CONF_SWITCH
 from .data import NodeRedConfigEntry
 from .entity import NodeRedBidirectionalEntity, async_setup_discovery
 from .utils import parse_on_state
+from .values import Value
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -42,21 +42,14 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
 
     component = CONF_SWITCH
     device_classes = SwitchDeviceClass
-    update_attrs = (
-        *NodeRedBidirectionalEntity.update_attrs,
-        "_attr_is_on",
+    values = (
+        *NodeRedBidirectionalEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_is_on",
+            lambda _entity, value: parse_on_state(value),
+        ),
     )
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        config: dict[str, Any],
-        connection: ActiveConnection,
-    ) -> None:
-        """Initialize the switch."""
-        super().__init__(hass, config, connection)
-
-        self._attr_state = config.get(CONF_STATE, True)
 
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Turn off the switch."""
@@ -82,9 +75,3 @@ class NodeRedSwitch(NodeRedBidirectionalEntity, ToggleEntity):
     def _notify_node_red_off(self) -> None:
         """Notify Node-RED that the entity switched off."""
         self.send_event({CONF_TYPE: EVENT_STATE_CHANGED, CONF_STATE: False})
-
-    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Update the entity state attributes."""
-        super().update_entity_state_attributes(msg)
-        if CONF_STATE in msg:
-            self._attr_is_on = parse_on_state(msg[CONF_STATE])

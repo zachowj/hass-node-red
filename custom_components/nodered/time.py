@@ -1,7 +1,6 @@
 """Sensor platform for nodered."""
 
 from datetime import time
-from typing import Any
 
 from dateutil import parser
 import voluptuous as vol
@@ -15,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_TIME
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, async_setup_discovery
+from .values import Value
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -43,9 +43,13 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity):
 
     _attr_native_value = None
     component = CONF_TIME
-    update_attrs = (
-        *NodeRedInputEntity.update_attrs,
-        "_attr_native_value",
+    values = (
+        *NodeRedInputEntity.values,
+        Value(
+            CONF_STATE,
+            "_attr_native_value",
+            lambda _entity, value: _convert_string_to_time(value),
+        ),
     )
 
     async def async_get_restored_value(self) -> time | None:
@@ -69,7 +73,3 @@ class NodeRedTime(NodeRedInputEntity, TimeEntity):
     def value_to_node_red(self, value: time) -> str:
         """Send the time as an ISO string."""
         return value.isoformat()
-
-    def value_from_node_red(self, state: Any) -> time:
-        """Parse the state as a time."""
-        return _convert_string_to_time(state)

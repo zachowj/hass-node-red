@@ -62,7 +62,12 @@ from .discovery import (
 from .errors import InvalidSettingError
 from .message import split_message
 from .subscriptions import async_subscribe
-from .utils import async_get_device, contrib_echoes_value_change
+from .utils import (
+    async_get_device,
+    contrib_echoes_value_change,
+    contrib_supports_presence_available,
+)
+from .values import Value, apply_values
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -178,13 +183,13 @@ class NodeRedEntity(Entity):
     _config: dict[str, Any]
     # The device classes the platform knows, if it has any
     device_classes: ClassVar[type[StrEnum] | None] = None
-    # Every _attr_ an entity update can change, restored if HA rejects the update
-    update_attrs: ClassVar[tuple[str, ...]] = (
-        "_attr_available",
-        "_attr_extra_state_attributes",
+    # What creation, nodered/entity and re-discovery apply. Undo covers them.
+    values: ClassVar[tuple[Value, ...]] = (
+        Value(CONF_ATTRIBUTES, "_attr_extra_state_attributes"),
     )
-    # A later entry for a key replaces an earlier one. Covered by undo like
-    # update_attrs.
+    # Whether an entity created without a state has nothing to show yet
+    unavailable_until_read: ClassVar[bool] = False
+    # A later entry for a key replaces an earlier one. Undo covers them too.
     settings: ClassVar[tuple[Setting, ...]] = (
         Setting(
             CONF_NAME,
@@ -254,6 +259,13 @@ class NodeRedEntity(Entity):
         self._check_writable()
         self._request_entity_id_from_object_id(settings)
         self.update_entity_state_attributes(values)
+        # No value yet: unavailable once presence-available applies
+        if (
+            self.unavailable_until_read
+            and CONF_STATE not in values
+            and contrib_supports_presence_available(hass, connection)
+        ):
+            self._attr_available = False
         # Also runs when adding the entity is aborted
         self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
 
@@ -424,11 +436,11 @@ class NodeRedEntity(Entity):
 
     @contextmanager
     def _undo_on_error(self) -> Generator[None]:
-        """Restore the update and setting attributes if the block raises.
+        """Restore what an update can change if the block raises.
 
         The block must not await, so nothing else can read a rejected update.
         """
-        names = (*self.update_attrs, *(setting.attr for setting in self.settings))
+        names = self._undo_names()
         saved = {name: getattr(self, name, _UNSET) for name in names}
         try:
             yield
@@ -441,10 +453,17 @@ class NodeRedEntity(Entity):
                     setattr(self, name, value)
             raise
 
+    def _undo_names(self) -> tuple[str, ...]:
+        """Return the names of the attributes an update can change."""
+        return (
+            "_attr_available",
+            *(value.attr for value in self.values),
+            *(setting.attr for setting in self.settings),
+        )
+
     def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Apply attributes and availability from an incoming message."""
-        if CONF_ATTRIBUTES in msg:
-            self._attr_extra_state_attributes = msg[CONF_ATTRIBUTES]
+        """Apply the values and availability from an incoming message."""
+        apply_values(self, msg)
         if CONF_AVAILABLE in msg:
             self._attr_available = msg[CONF_AVAILABLE]
 
@@ -765,9 +784,6 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
 class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
     """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
 
-    # The _attr_ that holds the entity's value
-    value_attr: ClassVar[str] = "_attr_native_value"
-    update_attrs = (*NodeRedBidirectionalEntity.update_attrs, "_value_version")
     # (time sent, value) for each value_change an older contrib will echo.
     # None until the first value_change is sent, False if contrib doesn't echo.
     _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
@@ -789,27 +805,31 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
         super().__init__(hass, config, connection)
 
     @property
+    def _state_value(self) -> Value:
+        """Return the declaration of the value Home Assistant can set too."""
+        return next(value for value in self.values if value.key == CONF_STATE)
+
+    @property
     def input_value(self) -> Any:
         """Return the entity's value."""
-        return getattr(self, self.value_attr, None)
+        return getattr(self, self._state_value.attr, None)
 
     def value_from_node_red(self, state: Any) -> Any:
         """Convert a state from Node-RED to a value, or raise vol.Invalid."""
-        return state
+        return self._state_value.convert(self, state)
 
     def value_to_node_red(self, value: Any) -> Any:
         """Convert a value to what Node-RED receives."""
         return value
 
+    def _undo_names(self) -> tuple[str, ...]:
+        """Add the value's version, which goes back with the value."""
+        return ("_value_version", *super()._undo_names())
+
     def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Apply the value, attributes and availability from Node-RED."""
+        """Apply the values and availability, rejecting a null state."""
         reject_null_state(msg)
-        value = (
-            self.value_from_node_red(msg[CONF_STATE]) if CONF_STATE in msg else _UNSET
-        )
         super().update_entity_state_attributes(msg)
-        if value is not _UNSET:
-            setattr(self, self.value_attr, value)
 
     @abstractmethod
     async def async_get_restored_value(self) -> Any:
@@ -865,12 +885,14 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
         ):
             return self._accept_node_red_value()
         if (value := self._accepted_or_none(restored)) is not None:
-            setattr(self, self.value_attr, value)
+            setattr(self, self._state_value.attr, value)
             return False
         if self.input_value is not None:
             # Node-RED's value, as the newer restored one can't be used
             return self._accept_node_red_value()
-        setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
+        setattr(
+            self, self._state_value.attr, self._accepted_or_none(self.default_value())
+        )
         return False
 
     def _accept_node_red_value(self) -> bool:
@@ -880,7 +902,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
         are only set after its value.
         """
         sent = self.input_value
-        setattr(self, self.value_attr, self.accept_value(sent))
+        setattr(self, self._state_value.attr, self.accept_value(sent))
         return bool(self.input_value == sent)
 
     def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
@@ -935,7 +957,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
         Home Assistant has already validated the value. An older contrib echoes
         it back, which _skip_stale_echo drops.
         """
-        setattr(self, self.value_attr, value)
+        setattr(self, self._state_value.attr, value)
         self.async_write_ha_state()
         self.send_value_change(value)
 
