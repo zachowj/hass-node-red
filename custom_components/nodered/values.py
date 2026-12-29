@@ -14,6 +14,11 @@ def _as_sent(_entity: NodeRedEntity, value: Any) -> Any:
     return value
 
 
+def value_only(convert: Callable[[Any], Any]) -> Callable[[Any, Any], Any]:
+    """Adapt a converter that has no use for the entity to a values table."""
+    return lambda _entity, value: convert(value)
+
+
 @dataclass(frozen=True)
 class Value:
     """One thing Node-RED can say an entity currently reads."""
@@ -23,6 +28,23 @@ class Value:
     # Takes the entity of the declaring platform, hence Any. Raises vol.Invalid
     # for a value it rejects.
     convert: Callable[[Any, Any], Any] = _as_sent
+
+
+@dataclass(frozen=True, kw_only=True)
+class InputValue(Value):
+    """A value Home Assistant can set as well as Node-RED.
+
+    convert takes it from Node-RED. Each callable takes the entity first.
+    """
+
+    # Used when there's no other value
+    default: Callable[[Any], Any]
+    # The reverse of convert
+    to_node_red: Callable[[Any, Any], Any] = _as_sent
+    # Adjusts an incoming or restored value, or raises vol.Invalid
+    accept: Callable[[Any, Any], Any] = _as_sent
+    # What new settings make of the current value
+    fit: Callable[[Any, Any], Any] = _as_sent
 
 
 def apply_values(entity: NodeRedEntity, msg: dict[str, Any]) -> None:

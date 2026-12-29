@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_NUMBER
 from .data import NodeRedConfigEntry
 from .entity import NodeRedInputEntity, Setting, async_setup_discovery, number_setting
-from .values import Value
+from .values import InputValue, value_only
 
 # Nothing polls, and actions only queue a message to Node-RED
 PARALLEL_UPDATES = 0
@@ -50,6 +50,11 @@ def _convert_number(state: Any) -> float:
     return float(vol.Coerce(float)(state))
 
 
+def _clamp(entity: "NodeRedNumber", value: float) -> float:
+    """Return the value moved inside the limits."""
+    return max(entity.native_min_value, min(value, entity.native_max_value))
+
+
 # RestoreNumber types its restore data more narrowly than the wrapper that adds the
 # value version, which reads back the same through as_dict()
 class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
@@ -60,10 +65,14 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
     device_classes = NumberDeviceClass
     values = (
         *NodeRedInputEntity.values,
-        Value(
+        InputValue(
             CONF_STATE,
             "_attr_native_value",
-            lambda _entity, value: _convert_number(value),
+            value_only(_convert_number),
+            accept=_clamp,
+            fit=_clamp,
+            # Like input_number
+            default=lambda entity: entity.native_min_value,
         ),
     )
     settings = (
@@ -84,19 +93,6 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
         """Set new value."""
         self.apply_value_from_ha(value)
 
-    def accept_value(self, value: float) -> float:
-        """Return the value moved inside the limits."""
-        return max(self._attr_native_min_value, min(value, self._attr_native_max_value))
-
-    def _fit_value(self) -> bool:
-        """Move the value inside new limits."""
-        if (value := self._attr_native_value) is None:
-            return False
-        if (clamped := self.accept_value(value)) == value:
-            return False
-        self._attr_native_value = clamped
-        return True
-
     async def async_get_restored_value(self) -> float | None:
         """Return the number saved before Home Assistant restarted, if any.
 
@@ -106,7 +102,3 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
         if last_number_data := await self.async_get_last_number_data():
             return last_number_data.native_value
         return None
-
-    def default_value(self) -> float:
-        """Use the minimum, like input_number."""
-        return self.native_min_value
