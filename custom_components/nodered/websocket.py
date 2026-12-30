@@ -56,13 +56,16 @@ from .const import (
     CONF_CONTRIB_VERSION,
     CONF_DEVICE_INFO,
     CONF_DEVICE_TRIGGER,
+    CONF_FEATURES,
     CONF_NODE_ID,
     CONF_REMOVE,
     CONF_SERVER_ID,
     CONF_SUB_TYPE,
     CONF_VERSION,
+    CONTRIB_FEATURES_DATA,
     CONTRIB_VERSION_DATA,
     DOMAIN,
+    FEATURES,
     VERSION,
 )
 from .data import async_require_data
@@ -92,6 +95,7 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     async_register_command(hass, websocket_device_trigger)
     async_register_command(hass, websocket_discovery)
     async_register_command(hass, websocket_entity)
+    async_register_command(hass, websocket_info)
     async_register_command(hass, websocket_config_update)
     async_register_command(hass, websocket_version)
     async_register_command(hass, websocket_webhook)
@@ -293,22 +297,34 @@ def _send_invalid_setting(
     )
 
 
-def _store_contrib_version(
-    hass: HomeAssistant, connection: ActiveConnection, contrib_version: str | None
+def _store_announced(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg_id: int,
+    announced: dict[str, str | list[str] | None],
 ) -> None:
-    """Store or clear the contrib package version announced on a connection.
+    """Store what contrib announced on a connection, until it disconnects.
 
-    Kept per connection, so each Node-RED's messages are read by what its own
-    contrib supports. Kept in hass.data, not on the config entry: updating the
-    entry reloads it, and contrib then registers all of its nodes again on the
-    same connection.
+    ``announced`` maps a ``hass.data`` key to a value, and an empty value clears
+    it. Kept per connection, so each Node-RED's messages are read by what its
+    own contrib supports. Kept in hass.data, not on the config entry: updating
+    the entry reloads it, and contrib then registers all of its nodes again on
+    the same connection.
     """
-    versions = hass.data.setdefault(CONTRIB_VERSION_DATA, {})
     # ActiveConnection has __slots__ without __weakref__, so key by id()
-    if contrib_version:
-        versions[id(connection)] = contrib_version
-    else:
-        versions.pop(id(connection), None)
+    for data_key, value in announced.items():
+        stored = hass.data.setdefault(data_key, {})
+        if value:
+            stored[id(connection)] = value
+        else:
+            stored.pop(id(connection), None)
+
+    def clear_announced() -> None:
+        for data_key in announced:
+            hass.data[data_key].pop(id(connection), None)
+
+    if any(announced.values()):
+        connection.subscriptions[msg_id] = clear_announced
 
 
 @require_admin
@@ -325,21 +341,46 @@ def websocket_version(
 
     Optional ``contrib_version`` is stored for this connection. Only update
     when the key is present so a version probe without it does not clear a
-    prior announce. Empty string clears. On announce, register a disconnect
-    callback that clears it, so a reconnect that does not announce gets
-    legacy handling.
+    prior announce. Empty string clears. It is cleared on disconnect, so a
+    reconnect that does not announce gets legacy handling.
     """
     if CONF_CONTRIB_VERSION in msg:
-
-        def clear_contrib_version() -> None:
-            _store_contrib_version(hass, connection, None)
-
-        contrib_version = msg[CONF_CONTRIB_VERSION]
-        _store_contrib_version(hass, connection, contrib_version or None)
-        if contrib_version:
-            connection.subscriptions[msg[CONF_ID]] = clear_contrib_version
+        _store_announced(
+            hass,
+            connection,
+            msg[CONF_ID],
+            {CONTRIB_VERSION_DATA: msg[CONF_CONTRIB_VERSION]},
+        )
 
     connection.send_message(result_message(msg[CONF_ID], VERSION))
+
+
+@require_admin
+@websocket_command(
+    {
+        vol.Required(CONF_TYPE): "nodered/info",
+        vol.Required(CONF_CONTRIB_VERSION): cv.string,
+        vol.Required(CONF_FEATURES): [cv.string],
+    }
+)
+def websocket_info(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Exchange versions and features with contrib."""
+    _store_announced(
+        hass,
+        connection,
+        msg[CONF_ID],
+        {
+            CONTRIB_VERSION_DATA: msg[CONF_CONTRIB_VERSION],
+            CONTRIB_FEATURES_DATA: msg[CONF_FEATURES],
+        },
+    )
+    connection.send_message(
+        result_message(
+            msg[CONF_ID], {CONF_VERSION: VERSION, CONF_FEATURES: list(FEATURES)}
+        )
+    )
 
 
 @require_admin
