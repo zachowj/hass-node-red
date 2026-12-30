@@ -32,7 +32,7 @@ from .data import (
     async_get_data,
     async_require_data,
 )
-from .errors import InvalidSettingError
+from .errors import InvalidSettingError, UnsupportedComponentError
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -121,8 +121,8 @@ def async_discover(
 ) -> None:
     """Create or update the entity described by a discovery message.
 
-    Raises if a new entity can't be created, a setting is bad or a value is
-    rejected, so the caller can reply with the error.
+    Raises if the component is unsupported, a new entity can't be created, a
+    setting is bad or a value is rejected, so the caller can reply with the error.
     """
     data = async_require_data(hass)
 
@@ -131,8 +131,11 @@ def async_discover(
     node_id = msg[CONF_NODE_ID]
 
     if component not in SUPPORTED_COMPONENTS:
-        _LOGGER.warning("Integration %s is not supported", component)
-        return
+        # There can be nothing of it to remove
+        if msg.get(CONF_REMOVE):
+            return
+        _LOGGER.warning("Component %s is not supported", component)
+        raise UnsupportedComponentError(component)
 
     _LOGGER.debug("Discovery message: %s", msg)
 

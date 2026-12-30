@@ -76,18 +76,51 @@ async def test_discover_existing_updates_entity(hass: HomeAssistant) -> None:
     ]
 
 
-async def test_discover_ignores_unsupported_component(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+@pytest.mark.usefixtures("config_entry")
+async def test_discovery_rejects_an_unsupported_component(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
 ) -> None:
-    """Unsupported components are ignored and logged."""
-    entry = add_entry_with_data(hass)
-    platform = MagicMock()
-    async_register_platform(entry, CONF_SENSOR, platform)
+    """A component the integration doesn't have is answered with an error."""
+    client = await hass_ws_client(hass)
 
-    async_discover(hass, {**SENSOR_MSG, CONF_COMPONENT: "unsupported"}, object())  # type: ignore[arg-type]
+    await client.send_json_auto_id(
+        {
+            "type": "nodered/discovery",
+            "component": "light",
+            "server_id": "s1",
+            "node_id": "n1",
+        }
+    )
+    reply = await client.receive_json()
 
-    platform.assert_not_called()
-    assert "not supported" in caplog.text
+    assert not reply["success"]
+    assert reply["error"] == {
+        "code": "unsupported_component",
+        "message": "Component light is not supported",
+        "translation_domain": DOMAIN,
+        "translation_key": "unsupported_component",
+        "translation_placeholders": {"component": "light"},
+    }
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_discovery_removes_an_unsupported_component(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Removing a component the integration doesn't have succeeds."""
+    client = await hass_ws_client(hass)
+
+    await client.send_json_auto_id(
+        {
+            "type": "nodered/discovery",
+            "component": "light",
+            "server_id": "s1",
+            "node_id": "n1",
+            "remove": True,
+        }
+    )
+
+    assert (await client.receive_json())["success"]
 
 
 async def test_discover_raises_when_not_loaded(hass: HomeAssistant) -> None:

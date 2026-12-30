@@ -70,7 +70,7 @@ from .const import (
 from .data import async_require_data
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
-from .errors import InvalidSettingError
+from .errors import InvalidSettingError, ReplyError, UnsupportedComponentError
 from .message import VALUES_SCHEMA, split_message, unpack_values
 from .sentence import websocket_sentence, websocket_sentence_response
 from .server import async_log_server_reconnected, async_track_server
@@ -212,6 +212,9 @@ def websocket_discovery(
     except InvalidSettingError as err:
         _send_invalid_setting(connection, msg, err)
         return
+    except UnsupportedComponentError as err:
+        _send_reply_error(connection, msg, err)
+        return
     async_log_server_reconnected(hass, msg[CONF_SERVER_ID])
     connection.send_message(result_message(msg[CONF_ID]))
 
@@ -284,12 +287,20 @@ def _async_handle_update(
 def _send_invalid_setting(
     connection: ActiveConnection, msg: dict[str, Any], err: InvalidSettingError
 ) -> None:
-    """Reply with invalid_config, which the websocket API won't do by itself."""
+    """Log a bad setting and reply with it."""
     _LOGGER.error("Invalid settings for node %s: %s", msg[CONF_NODE_ID], err)
+    _send_reply_error(connection, msg, err)
+
+
+@callback
+def _send_reply_error(
+    connection: ActiveConnection, msg: dict[str, Any], err: ReplyError
+) -> None:
+    """Reply with the error's code, which the websocket API won't do by itself."""
     connection.send_message(
         error_message(
             msg[CONF_ID],
-            "invalid_config",
+            err.code,
             str(err),
             translation_domain=err.translation_domain,
             translation_key=err.translation_key,
