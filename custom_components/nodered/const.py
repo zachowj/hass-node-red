@@ -5,7 +5,7 @@ from .version import __version__
 VERSION = __version__
 
 # What this integration supports beyond the released protocol (see GLOSSARY.md)
-FEATURES: tuple[str, ...] = ()
+FEATURES: tuple[str, ...] = ("values",)
 
 # Base component constants
 DOMAIN = "nodered"
@@ -58,6 +58,7 @@ CONF_TEXT = "text"
 CONF_TIME = "time"
 CONF_TRIGGER_ENTITY_ID = "trigger_entity_id"
 CONF_VALUE = "value"
+CONF_VALUES = "values"
 CONF_VERSION = "version"
 
 EVENT_ENTITY_SYNC = "entity_sync"

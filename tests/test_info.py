@@ -31,7 +31,7 @@ async def test_info_replies_with_version_and_features(
     resp = await _send(client, dict(INFO))
 
     assert resp["success"]
-    assert resp["result"] == {"version": VERSION, "features": []}
+    assert resp["result"] == {"version": VERSION, "features": ["values"]}
 
 
 async def test_info_stores_version_and_features_until_disconnect(
@@ -115,5 +115,5 @@ async def test_loaded_event_lists_features(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     assert [event.data for event in events] == [
-        {"type": "loaded", "version": VERSION, "features": []}
+        {"type": "loaded", "version": VERSION, "features": ["values"]}
     ]
