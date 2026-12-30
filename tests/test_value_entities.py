@@ -40,6 +40,7 @@ def _sync(value: Any, version: int) -> list[dict[str, Any]]:
             "type": "entity_sync",
             "version": version,
             "payload": [{"type": "state", "value": value}],
+            "values": {"state": value},
         }
     ]
 
@@ -517,13 +518,27 @@ NUMBER_DISCOVERY = {
         pytest.param(
             {"min_value": 10},
             "10",
-            [{"type": "value_change", "version": 2, "value": 10}],
+            [
+                {
+                    "type": "value_change",
+                    "version": 2,
+                    "value": 10,
+                    "values": {"state": 10},
+                }
+            ],
             id="min_raised",
         ),
         pytest.param(
             {"max_value": 3},
             "3",
-            [{"type": "value_change", "version": 2, "value": 3}],
+            [
+                {
+                    "type": "value_change",
+                    "version": 2,
+                    "value": 3,
+                    "values": {"state": 3},
+                }
+            ],
             id="max_lowered",
         ),
         pytest.param({"min_value": 1, "max_value": 9}, "5", [], id="still_inside"),
@@ -671,7 +686,12 @@ async def test_set_from_ha_applies_value(
     assert resp == {
         "id": 1,
         "type": "event",
-        "event": {"type": "value_change", "version": 2, "value": value},
+        "event": {
+            "type": "value_change",
+            "version": 2,
+            "value": value,
+            "values": {"state": value},
+        },
     }
 
 
