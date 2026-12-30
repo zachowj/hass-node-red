@@ -36,7 +36,6 @@ from homeassistant.const import (
     CONF_DOMAIN,
     CONF_ID,
     CONF_NAME,
-    CONF_STATE,
     CONF_TYPE,
     CONF_WEBHOOK_ID,
 )
@@ -49,7 +48,6 @@ from homeassistant.helpers import (
 from homeassistant.helpers.entity_registry import async_entries_for_device, async_get
 
 from .const import (
-    CONF_ATTRIBUTES,
     CONF_AVAILABLE,
     CONF_COMPONENT,
     CONF_CONFIG,
@@ -61,6 +59,7 @@ from .const import (
     CONF_REMOVE,
     CONF_SERVER_ID,
     CONF_SUB_TYPE,
+    CONF_VALUES,
     CONF_VERSION,
     CONTRIB_FEATURES_DATA,
     CONTRIB_VERSION_DATA,
@@ -72,7 +71,7 @@ from .data import async_require_data
 from .discovery import async_discover, async_get_entity
 from .entity import NodeRedEntity, apply_legacy_availability
 from .errors import InvalidSettingError
-from .message import split_message
+from .message import VALUES_SCHEMA, split_message, unpack_values
 from .sentence import websocket_sentence, websocket_sentence_response
 from .server import async_log_server_reconnected, async_track_server
 from .subscriptions import async_subscribe
@@ -191,10 +190,10 @@ async def websocket_device_remove(
         vol.Required(CONF_SERVER_ID): cv.string,
         vol.Required(CONF_NODE_ID): cv.string,
         vol.Optional(CONF_CONFIG, default={}): dict,
-        vol.Optional(CONF_STATE): vol.Any(bool, str, int, float, None),
+        **VALUES_SCHEMA,
+        vol.Optional(CONF_VALUES): VALUES_SCHEMA,
         # Node-RED's value version for the state
         vol.Optional(CONF_VERSION): vol.All(int, vol.Range(min=0)),
-        vol.Optional(CONF_ATTRIBUTES): dict,
         vol.Optional(CONF_AVAILABLE): bool,
         vol.Optional(CONF_REMOVE): bool,
         vol.Optional(CONF_DEVICE_INFO): dict,
@@ -206,6 +205,7 @@ def websocket_discovery(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
+    unpack_values(msg)
     async_track_server(hass, connection, msg[CONF_SERVER_ID])
     try:
         async_discover(hass, msg, connection)
@@ -222,8 +222,8 @@ def websocket_discovery(
         vol.Required(CONF_TYPE): "nodered/entity",
         vol.Required(CONF_SERVER_ID): cv.string,
         vol.Required(CONF_NODE_ID): cv.string,
-        vol.Optional(CONF_STATE): vol.Any(bool, str, int, float, None),
-        vol.Optional(CONF_ATTRIBUTES): dict,
+        **VALUES_SCHEMA,
+        vol.Optional(CONF_VALUES): VALUES_SCHEMA,
         vol.Optional(CONF_AVAILABLE): bool,
     }
 )
@@ -231,6 +231,7 @@ def websocket_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
+    unpack_values(msg)
     if not contrib_supports_presence_available(hass, connection):
         apply_legacy_availability(msg)
     _, values = split_message(msg)
