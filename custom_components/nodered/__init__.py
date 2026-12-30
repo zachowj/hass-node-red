@@ -11,7 +11,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.entity_registry import async_entries_for_device, async_get
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_VERSION, DOMAIN
+from .const import CONF_FEATURES, CONF_VERSION, DOMAIN, FEATURES
 from .data import NodeRedConfigEntry, NodeRedData
 from .discovery import SUPPORTED_COMPONENTS
 from .services import async_setup_services
@@ -35,7 +35,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: NodeRedConfigEntry) -> b
     await hass.config_entries.async_forward_entry_setups(entry, SUPPORTED_COMPONENTS)
 
     register_websocket_handlers(hass)
-    hass.bus.async_fire(DOMAIN, {CONF_TYPE: "loaded", CONF_VERSION: __version__})
+    hass.bus.async_fire(
+        DOMAIN,
+        {CONF_TYPE: "loaded", CONF_VERSION: __version__, CONF_FEATURES: list(FEATURES)},
+    )
 
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 

@@ -23,3 +23,7 @@ _Avoid_: State (for all values), reading
 **Input value**:
 A value that Home Assistant can set as well as Node-RED. It has a version, so the newer of the two can be told apart.
 _Avoid_: Settable value, value (when only this kind is meant)
+
+**Feature**:
+One capability of the integration or of Node-RED that the other side can't assume, named flatly, such as `values` or an entity platform. Each side lists its features in `nodered/info`; the integration lists one only if this Home Assistant can run it.
+_Avoid_: Capability, flag, version check

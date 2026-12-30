@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.nodered.const import DOMAIN
 from homeassistant.core import HomeAssistant
@@ -95,3 +96,13 @@ async def config_entry_fixture(hass: HomeAssistant) -> MockConfigEntry:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture(name="client")
+async def client_fixture(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> MockHAClientWebSocket:
+    """Set up the integration and connect to it."""
+    return await hass_ws_client(hass)

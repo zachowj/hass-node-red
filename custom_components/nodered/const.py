@@ -4,9 +4,13 @@ from .version import __version__
 
 VERSION = __version__
 
+# What this integration supports beyond the released protocol (see GLOSSARY.md)
+FEATURES: tuple[str, ...] = ()
+
 # Base component constants
 DOMAIN = "nodered"
 CONTRIB_VERSION_DATA = f"{DOMAIN}_contrib_version"
+CONTRIB_FEATURES_DATA = f"{DOMAIN}_contrib_features"
 SERVER_CONNECTIONS_DATA = f"{DOMAIN}_server_connections"
 LOST_SERVERS_DATA = f"{DOMAIN}_lost_servers"
 
@@ -32,6 +36,7 @@ CONF_DEVICE_INFO = "device_info"
 CONF_DEVICE_TRIGGER = "device_trigger"
 CONF_ENABLED = "enabled"
 CONF_ENTITY_PICTURE = "entity_picture"
+CONF_FEATURES = "features"
 CONF_LAST_RESET = "last_reset"
 CONF_MESSAGE = "message"
 CONF_NAME = "name"
