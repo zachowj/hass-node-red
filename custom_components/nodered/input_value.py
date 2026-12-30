@@ -18,6 +18,7 @@ from homeassistant.helpers.restore_state import ExtraStoredData
 from .const import (
     CONF_PAYLOAD,
     CONF_VALUE,
+    CONF_VALUES,
     CONF_VERSION,
     ECHO_TIMEOUT,
     EVENT_ENTITY_SYNC,
@@ -219,22 +220,21 @@ class InputValueTracker:
                 CONF_TYPE: EVENT_VALUE_CHANGE,
                 CONF_VERSION: version,
                 CONF_VALUE: value,
+                CONF_VALUES: {self._declaration.key: value},
             }
         )
 
     @callback
     def send_entity_sync(self) -> None:
         """Tell Node-RED about a value it didn't send, without a value change."""
+        key = self._declaration.key
+        value = self._to_node_red(self.value)
         self._entity.send_event(
             {
                 CONF_TYPE: EVENT_ENTITY_SYNC,
                 CONF_VERSION: self._version,
-                CONF_PAYLOAD: [
-                    {
-                        CONF_TYPE: self._declaration.key,
-                        CONF_VALUE: self._to_node_red(self.value),
-                    }
-                ],
+                CONF_PAYLOAD: [{CONF_TYPE: key, CONF_VALUE: value}],
+                CONF_VALUES: {key: value},
             }
         )
 

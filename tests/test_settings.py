@@ -704,7 +704,9 @@ async def test_number_is_clamped_into_new_limits(
 
     assert reply["success"], reply
     assert hass.states.get("number.nodered_n1").state == "5"
-    assert node.events == [{"type": "value_change", "version": 2, "value": 5}]
+    assert node.events == [
+        {"type": "value_change", "version": 2, "value": 5, "values": {"state": 5}}
+    ]
 
 
 @pytest.mark.parametrize("path", ["rediscovery", "update_config"])
@@ -719,7 +721,9 @@ async def test_select_takes_the_first_option_when_its_own_is_removed(
 
     assert reply["success"], reply
     assert hass.states.get("select.nodered_n1").state == "c"
-    assert node.events == [{"type": "value_change", "version": 2, "value": "c"}]
+    assert node.events == [
+        {"type": "value_change", "version": 2, "value": "c", "values": {"state": "c"}}
+    ]
 
 
 @pytest.mark.parametrize(
@@ -855,7 +859,9 @@ async def test_select_with_no_usable_value_sends_only_value_change(
     reply = await _change(node, "rediscovery", {"options": ["c"]})
 
     assert reply["success"], reply
-    assert node.events == [{"type": "value_change", "version": 7, "value": "c"}]
+    assert node.events == [
+        {"type": "value_change", "version": 7, "value": "c", "values": {"state": "c"}}
+    ]
 
 
 @pytest.mark.parametrize(
