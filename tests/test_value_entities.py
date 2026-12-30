@@ -1036,6 +1036,37 @@ async def test_value_saved_while_unavailable_keeps_its_version(
     assert state.state == restored
 
 
+@pytest.mark.parametrize(
+    ("component", "config", "saved", "restored"),
+    [
+        pytest.param("select", {"options": ["a", "b"]}, "c", "b", id="select"),
+        pytest.param("time", {}, "noon-ish", "12:34:00", id="time"),
+    ],
+)
+async def test_unusable_saved_value_falls_back_to_the_last_state(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    *,
+    component: str,
+    config: dict[str, Any],
+    saved: str,
+    restored: str,
+) -> None:
+    """A saved value the entity can't use is dropped for the last state."""
+    state, events = await _discover_with_restored_state(
+        hass,
+        hass_ws_client,
+        component=component,
+        config=config,
+        restored=restored,
+        extra_data={"value": saved, "version": 4},
+        discovery={},
+    )
+    assert state is not None
+    assert state.state == restored
+    assert events == _sync(restored, 4)
+
+
 async def test_value_sent_while_unavailable_is_kept_over_a_reconnect(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
@@ -1098,6 +1129,35 @@ async def test_no_value_keeps_the_saved_version(
     )
 
     assert await _update(client, {"id": 3, "state": "12"}) == {"version": 5}
+
+
+async def test_settings_change_without_a_value_sends_nothing(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """With no value, there is nothing to fit to new settings."""
+    await _setup_nodered(hass)
+    client = await hass_ws_client(hass)
+    # The default, an empty string, doesn't match the pattern
+    discovery = {
+        "component": "text",
+        "server_id": "s1",
+        "node_id": "n1",
+        "config": {"name": "Value Entity", "pattern": "[0-9]+"},
+    }
+    assert await _discover(client, discovery) == []
+
+    msg = {
+        "id": 3,
+        "type": "nodered/entity/update_config",
+        "server_id": "s1",
+        "node_id": "n1",
+        "config": {"max_length": 5},
+    }
+    assert await _send(client, msg) == []
+    state = hass.states.get("text.value_entity")
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
 
 
 SELECT_DISCOVERY = {
