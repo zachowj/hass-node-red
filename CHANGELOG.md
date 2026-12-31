@@ -16,6 +16,40 @@
 
 **Full Changelog**: https://github.com/zachowj/hass-node-red/compare/v1.1.2...v1.1.3
 
+## [6.1.0](https://github.com/zachowj/hass-node-red/compare/v6.0.0...v6.1.0) (2026-12-31)
+
+
+### Features
+
+* accept state and attributes in values ([@zachowj](https://github.com/zachowj)) ([51075c9](https://github.com/zachowj/hass-node-red/commit/51075c965c50f21abcbbed7e64f9eaaaa3d00460))
+* add nodered/info and advertised features ([@zachowj](https://github.com/zachowj)) ([2f0938b](https://github.com/zachowj/hass-node-red/commit/2f0938bfb81b737e2c6b5e79b27384777ea1908a))
+* send values on entity_sync and value_change ([@zachowj](https://github.com/zachowj)) ([a870e03](https://github.com/zachowj/hass-node-red/commit/a870e0321f5f8abfad9e8f344280f8a0831b9f9e))
+
+
+### Bug Fixes
+
+* apply the values sent with a re-discovery ([@zachowj](https://github.com/zachowj)) ([98736ff](https://github.com/zachowj/hass-node-red/commit/98736ff785921824b66731cc7f531d2a509d06a6))
+* reject discovery of an unsupported component ([@zachowj](https://github.com/zachowj)) ([d4222a5](https://github.com/zachowj/hass-node-red/commit/d4222a526e599fa9de8506c9116742d200836bc5))
+
+
+### Documentation
+
+* ask for the diagnostics file in the bug report template ([@zachowj](https://github.com/zachowj)) ([1a6ee18](https://github.com/zachowj/hass-node-red/commit/1a6ee18ba9f8ba42b053b11f629420eaa73e5d84)), refs [#571](https://github.com/zachowj/hass-node-red/issues/571)
+* note the remove exception and nodered/info features ([@zachowj](https://github.com/zachowj)) ([b752286](https://github.com/zachowj/hass-node-red/commit/b75228639da48f56a58ef8018872b3e89d61fdbe))
+* record that the wire protocol grows by advertised features ([@zachowj](https://github.com/zachowj)) ([9d5e065](https://github.com/zachowj/hass-node-red/commit/9d5e065bfd7c4b0e18a52488c8ae364e7069686a))
+* split architecture and coding standards out of AGENTS.md ([@zachowj](https://github.com/zachowj)) ([50626ea](https://github.com/zachowj/hass-node-red/commit/50626ea036c61a7916747bd73e2af493297fc3ec))
+
+
+### Code Refactoring
+
+* declare entity values in one table per platform ([@zachowj](https://github.com/zachowj)) ([18074e2](https://github.com/zachowj/hass-node-red/commit/18074e2c10ad667c092487c8cd28786867b66b91))
+* move input value versioning into its own object ([@zachowj](https://github.com/zachowj)) ([20bb4c9](https://github.com/zachowj/hass-node-red/commit/20bb4c995cf9f0ce2889c70c8f153d3c70682216))
+
+
+### Tests
+
+* cover unusable saved values and fitting without a value ([@zachowj](https://github.com/zachowj)) ([e1587d7](https://github.com/zachowj/hass-node-red/commit/e1587d785c24528d4eca9c049e6a6589d3776d04))
+
 ## [6.0.0](https://github.com/zachowj/hass-node-red/compare/v5.2.1...v6.0.0) (2026-12-29)
 
 
